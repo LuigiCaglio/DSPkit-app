@@ -21,6 +21,10 @@
   }
 
   const v = (x) => x ?? '—'
+
+  // Set by builds that are not the full app (the educational exe): the
+  // edition's name, what it is for, its licence and a contact address.
+  const edition = $derived(info?.edition ?? null)
 </script>
 
 <svelte:window {onkeydown} />
@@ -35,6 +39,9 @@
       <div>
         <h2 id="about-title">DSPkit <span class="about-sub">GUI</span></h2>
         <div class="about-desc">Digital signal processing for time series data</div>
+        {#if edition}
+          <div class="about-edition">{edition.name}</div>
+        {/if}
       </div>
     </div>
 
@@ -46,6 +53,14 @@
            rel="noopener noreferrer">ORCID ↗</a>
       </dd>
 
+      <dt>Affiliation</dt>
+      <dd>Department of Civil and Mechanical Engineering, Technical University of Denmark (DTU)</dd>
+
+      {#if edition?.contact}
+        <dt>Contact</dt>
+        <dd><a href="mailto:{edition.contact}">{edition.contact}</a></dd>
+      {/if}
+
       <dt>App version</dt>
       <dd>{info ? v(info.app_version) : '…'}</dd>
 
@@ -54,7 +69,9 @@
 
       <dt>Runtime</dt>
       <dd class="about-muted">
-        {#if info}
+        {#if info?.runtime}
+          {info.runtime}
+        {:else if info}
           Python {v(info.python_version)} · NumPy {v(info.numpy_version)} · SciPy {v(info.scipy_version)}
         {:else if error}
           could not reach the server
@@ -64,7 +81,7 @@
       </dd>
 
       <dt>License</dt>
-      <dd>MIT</dd>
+      <dd>{edition?.licence ?? 'MIT'}</dd>
 
       <dt>Cite</dt>
       <dd>
@@ -80,9 +97,14 @@
            rel="noopener noreferrer">DSPkit library ↗</a>
         <a href="https://LuigiCaglio.github.io/DSPkit" target="_blank"
            rel="noopener noreferrer">Docs ↗</a>
+        <a href="/THIRD_PARTY_NOTICES.txt" target="_blank"
+           rel="noopener noreferrer">Third-party licences ↗</a>
       </dd>
     </dl>
 
+    {#if edition?.summary}
+      <p class="about-note">{edition.summary}</p>
+    {/if}
     <p class="about-note">
       Runs entirely on this machine — files are read by a local process and
       never uploaded anywhere.
@@ -91,6 +113,16 @@
 </div>
 
 <style>
+  .about-edition {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 1px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent-text);
+    border: 1px solid var(--accent-text);
+    border-radius: 999px;
+  }
   .about-backdrop {
     position: fixed;
     inset: 0;
