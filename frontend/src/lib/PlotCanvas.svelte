@@ -4,8 +4,10 @@
 
   // One Plotly div. Takes a finished spec from plotSpec.js so the same chart
   // definition can be mounted in the main area, a grid cell, or an Overview row.
+  // uirev: Plotly's uirevision. While it stays the same, a redraw with new
+  // data keeps the zoom and pan the user set; a new value starts afresh.
   let { spec = null, height = null, onRelayout = null, onSelected = null,
-        onClick = null } = $props()
+        onClick = null, uirev = null } = $props()
 
   let el = $state(null)
   let observer = null
@@ -34,7 +36,9 @@
   $effect(() => {
     const _ = spec
     if (!el) return
-    Plotly.react(el, keepLegendHidden(el, spec?.traces ?? []), spec?.layout ?? {},
+    const layout = spec?.layout ?? {}
+    Plotly.react(el, keepLegendHidden(el, spec?.traces ?? []),
+                 uirev != null && spec ? { ...layout, uirevision: uirev } : layout,
                  { responsive: true })
     // Plotly only exposes .on() once the div is initialised, which react() has
     // just done. Bound once, but as dispatchers that read the *current* handler

@@ -20,7 +20,7 @@
     fddNVec = $bindable(2),
     onFddPick = null, onFddUnpick = null, onFddClear = null, onFddRun = null,
     onViewChange = null, viewFetching = false, fetchFullData = null, fetchFullGrid = null,
-    onStop = null, activeCategory = null,
+    onStop = null, activeCategory = null, dataKey = '',
   } = $props()
 
   // Three shapes arrive here:
@@ -370,7 +370,9 @@
   // the grid exists for. Off, each cell keeps its own window.
   let sharedZoom = $state(true)
   let cellRanges = $state({})          // cell name -> [lo, hi], when not shared
-  $effect(() => { const _ = plotData, __ = activeTab, ___ = sharedZoom; cellRanges = {} })
+  // Kept through a re-run (new filter or setting), like the shared zoom;
+  // a tab change, a new file or toggling Linked zoom clears it.
+  $effect(() => { const _ = dataKey, __ = activeTab, ___ = sharedZoom; cellRanges = {} })
   // The x zoom, shared by the tabs of this category with the same kind of
   // x-axis (X_AXIS) and kept while you stay in the category; a different
   // category starts unzoomed. Tabs without a kind keep their own zoom, which
@@ -378,7 +380,7 @@
   // other settings keeps the band you were looking at.
   let zoomStore = $state({})
   let zoomKey = $derived(X_AXIS[activeTab] ? `axis:${X_AXIS[activeTab]}` : `tab:${activeTab}`)
-  $effect(() => { const _ = activeCategory; zoomStore = {} })
+  $effect(() => { const _ = activeCategory, __ = dataKey; zoomStore = {} })
   $effect(() => {
     const _ = activeTab
     untrack(() => {
@@ -437,6 +439,26 @@
     const z = xRange, d = single
     if (!z || !d || !VIEW_TABS.has(activeTab) || d.view) return
     untrack(() => onViewChange?.(z))
+  })
+
+  // The same for a grid re-run: its cells arrive unzoomed, so ask for the
+  // window of every zoomed cell. A payload that is itself such a re-fetch
+  // (`refetched`) is not asked again, so a cell that fails cannot loop.
+  $effect(() => {
+    const g = grid, z = xRange, cr = cellRanges, shared = sharedZoom
+    if (!g || plotData?.refetched || !VIEW_TABS.has(activeTab)) return
+    untrack(() => {
+      if (shared) {
+        if (z && g.some(c => c.data && !c.data.view)) onViewChange?.(z)
+        return
+      }
+      const want = {}
+      for (const c of g) {
+        const r = cr[c.name]
+        if (r && c.data && !c.data.view) want[c.name] = r
+      }
+      if (Object.keys(want).length) onViewChange?.(null, null, want)
+    })
   })
 
   /** A chart spec with the shared zoom pinned on its x-axis. */
@@ -560,6 +582,14 @@
     showHist,
     showKde,
   })
+
+  // Plotly keeps the user's zoom and pan (x and y) across redraws while this
+  // key is unchanged: a new filter, channel or setting redraws the same chart
+  // and leaves the view where it was. A new file, tab or category, or a change
+  // of what the y values mean (Log Y, Normalize, units), starts the chart
+  // afresh. A double-click still resets the view.
+  let uirev = $derived(JSON.stringify(
+    [dataKey, activeCategory, activeTab, yLogScale, normalizeSignals, units]))
 
   let mainSpec = $derived.by(() => {
     if (!single) return null
@@ -1064,7 +1094,7 @@
 
       {#if explorerSpec}
         <div class="xp-plot">
-          <PlotCanvas spec={explorerSpec} height="100%" onClick={onExplorerClick} />
+          <PlotCanvas {uirev} spec={explorerSpec} height="100%" onClick={onExplorerClick} />
         </div>
       {:else}
         <div class="ov-fail">This transform returned nothing to draw.</div>
@@ -1081,7 +1111,7 @@
       <section class="ov-block">
         {#if overviewSpecs.ts}
           <ResizablePane id="ov-ts" initial={300} label="Resize time series panel">
-            {#snippet children()}<PlotCanvas spec={overviewSpecs.ts} height="100%"
+            {#snippet children()}<PlotCanvas {uirev} spec={overviewSpecs.ts} height="100%"
                                               onRelayout={onOverviewTsRelayout} />{/snippet}
           </ResizablePane>
         {:else}
@@ -1092,7 +1122,7 @@
       <section class="ov-block">
         {#if overviewSpecs.psd}
           <ResizablePane id="ov-psd" initial={320} label="Resize PSD panel">
-            {#snippet children()}<PlotCanvas spec={overviewSpecs.psd} height="100%" />{/snippet}
+            {#snippet children()}<PlotCanvas {uirev} spec={overviewSpecs.psd} height="100%" />{/snippet}
           </ResizablePane>
         {:else}
           <div class="ov-fail">PSD unavailable: {overviewSpecs.psdError}</div>
@@ -1104,7 +1134,7 @@
           <!-- The singular-value plot carries one curve per channel plus the
                peak markers, so it needs materially more room than the others. -->
           <ResizablePane id="ov-fdd" initial={520} label="Resize FDD panel">
-            {#snippet children()}<PlotCanvas spec={overviewSpecs.fdd} height="100%" />{/snippet}
+            {#snippet children()}<PlotCanvas {uirev} spec={overviewSpecs.fdd} height="100%" />{/snippet}
           </ResizablePane>
           <!-- Overview runs FDD on whatever is selected, which the user did not
                choose per-analysis. An excitation channel in the mix moves the
@@ -1187,7 +1217,7 @@
               <div class="plot-overlay-text">Computing…</div>{#if onStop}<button class="stop-btn" onclick={onStop} title="Force-stop: restarts the computing engine. Every computation in progress, in every tab, is dropped; the open record reloads by itself.">Stop</button>{/if}
             </div>
           {/if}
-          <PlotCanvas spec={overlaySpec} onRelayout={X_AXIS[activeTab] ? onRelayout : null} />
+          <PlotCanvas {uirev} spec={overlaySpec} onRelayout={X_AXIS[activeTab] ? onRelayout : null} />
         </div>
       {/snippet}
     </ResizablePane>
@@ -1216,7 +1246,7 @@
             {#snippet children()}
               <div class="plot-grid-cell">
                 {#if cell.spec}
-                  <PlotCanvas spec={cell.spec} height="100%"
+                  <PlotCanvas {uirev} spec={cell.spec} height="100%"
                               onRelayout={zoomable || X_AXIS[activeTab] ? (e) => onCellRelayout(cell.name, e) : null} />
                 {:else}
                   <div class="ov-fail">{cell.name}: {cell.error ?? 'no result'}</div>
@@ -1245,7 +1275,7 @@
               Select an analysis and press Run.
             </div>
           {/if}
-          <PlotCanvas
+          <PlotCanvas {uirev}
             spec={mainSpec}
             onRelayout={VIEW_TABS.has(activeTab) || X_AXIS[activeTab] ? onRelayout : null}
             onSelected={bandPick ? onSelected : null}
@@ -1260,7 +1290,7 @@
     {#if btSpec}
       <ResizablePane id="bt-pane" initial={260} label="Resize spectrum panel">
         {#snippet children()}
-          <PlotCanvas spec={btSpec} height="100%" />
+          <PlotCanvas {uirev} spec={btSpec} height="100%" />
         {/snippet}
       </ResizablePane>
     {/if}
@@ -1268,7 +1298,7 @@
     <!-- phase panel -->
     {#if phaseSpec}
       <div class="plot-phase-pane">
-        <PlotCanvas spec={phaseSpec} />
+        <PlotCanvas {uirev} spec={phaseSpec} />
       </div>
     {/if}
 
@@ -1347,7 +1377,7 @@
         <div class="sv-bars">
           {#each svBars as b (b.freq)}
             <div class="sv-bar-cell">
-              <PlotCanvas spec={b.spec} height="100%" />
+              <PlotCanvas {uirev} spec={b.spec} height="100%" />
             </div>
           {/each}
         </div>

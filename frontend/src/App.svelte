@@ -759,6 +759,12 @@
   // The last request issued, so changing preprocessing can replay it verbatim.
   let lastRun = null
 
+  // KEEP_VIEW: a run does not clear plotData first. The previous result of the
+  // same tab stays under the "Computing…" overlay until the new one replaces
+  // it, so the charts stay mounted and keep the user's zoom (x and y) through
+  // a new filter, channel or setting. switchTab, a new file and an error still
+  // clear it; the charts' uirevision (PlotPanel) decides what else resets.
+
   /**
    * The one way activeTab changes. Switching analysis must not leave the
    * previous chart on screen — payload shapes differ between analyses, so a
@@ -826,11 +832,11 @@
     lastRun = { kind: 'single', endpoint, extra: extraFields }
     const { seq, signal } = beginRun()
     loading = true
-    plotData = null
+    // plotData stays on screen until the new result replaces it (see KEEP_VIEW).
     plotError = null
     const { data, error } = await post(endpoint, extraFields, null, null, signal)
     if (seq !== runSeq) return
-    if (error) plotError = error
+    if (error) { plotError = error; plotData = null }
     else plotData = data
     loading = false
   }
@@ -845,7 +851,6 @@
     lastRun = { kind: 'fanout', endpoint, extra: extraFields }
     const { seq, signal } = beginRun()
     loading = true
-    plotData = null
     plotError = null
     const channels = [...signalCols]
     const results = await Promise.all(channels.map(async (ci) => {
@@ -855,7 +860,7 @@
     }))
     if (seq !== runSeq) return
     // A grid where every cell failed is just an error; show it as one.
-    if (results.every(r => r.error)) plotError = results[0].error
+    if (results.every(r => r.error)) { plotError = results[0].error; plotData = null }
     else plotData = { grid: results }
     loading = false
   }
@@ -871,7 +876,6 @@
     lastRun = { kind: 'overlay', endpoint, extra: extraFields, ref: refCol }
     const { seq, signal } = beginRun()
     loading = true
-    plotData = null
     plotError = null
     // The reference against itself comes first: for cross-correlation that is
     // the autocorrelation, which is the baseline the other curves are read
@@ -888,7 +892,7 @@
       return { name: label, col: ci, data, error }
     }))
     if (seq !== runSeq) return
-    if (items.every(r => r.error)) plotError = items[0].error
+    if (items.every(r => r.error)) { plotError = items[0].error; plotData = null }
     else plotData = { overlay: { ref: channelName(refCol), items } }
     loading = false
   }
@@ -958,10 +962,10 @@
     '/api/signal/timeseries', '/api/spectral/fft', '/api/spectral/autocorrelation',
     '/api/filter/apply', '/api/instantaneous', '/api/spectral/cross_correlation',
   ])
-  function onViewChange(range, cellName = null) {
+  function onViewChange(range, cellName = null, perCell = null) {
     if (lastRun?.kind === 'overview') return overviewViewChange(range)
     if (!lastRun || !VIEW_ENDPOINTS.has(lastRun.endpoint)) return
-    if (lastRun.kind === 'fanout') return gridViewChange(range, cellName)
+    if (lastRun.kind === 'fanout') return gridViewChange(range, cellName, perCell)
     if (lastRun.kind !== 'single') return
     // The window belongs to the run on screen now. Debounced, the request used
     // to read lastRun when it fired: after a tab switch that was the *new*
@@ -988,7 +992,7 @@
    * The same for a small-multiples grid: every cell when the zoom is linked,
    * otherwise only the cell that was zoomed.
    */
-  function gridViewChange(range, cellName) {
+  function gridViewChange(range, cellName, perCell = null) {
     const run = lastRun          // see onViewChange
     clearTimeout(viewTimer)
     viewTimer = setTimeout(async () => {
@@ -998,16 +1002,21 @@
       if (!cells) return
       viewFetching = true
       const next = await Promise.all(cells.map(async (c) => {
-        if (cellName && c.name !== cellName) return c
+        // perCell: name -> window, for unlinked cells re-fetched after a re-run
+        let r = range
+        if (perCell) {
+          if (!(c.name in perCell)) return c
+          r = perCell[c.name]
+        } else if (cellName && c.name !== cellName) return c
         const { data, error } = await post(run.endpoint, {
           ...run.extra, signal_col: c.col,
-          view_start: range?.[0] ?? null, view_end: range?.[1] ?? null,
+          view_start: r?.[0] ?? null, view_end: r?.[1] ?? null,
         }, null, null, signal)
         return error || !data ? c : { ...c, data }
       }))
       if (seq !== runSeq) return
       viewFetching = false
-      if (plotData?.grid) plotData = { grid: next }
+      if (plotData?.grid) plotData = { grid: next, refetched: true }
     }, 250)
   }
 
@@ -1048,7 +1057,6 @@
     lastRun = { kind: 'explorer', transform, extra: params }
     const { seq, signal } = beginRun()
     loading = true
-    plotData = null
     plotError = null
 
     const col = focusChannel === ALL_CHANNELS ? signalCols[0] : focusChannel
@@ -1077,11 +1085,12 @@
     ])
     if (seq !== runSeq) return
 
-    if (tf.error) { plotError = tf.error; loading = false; return }
+    if (tf.error) { plotError = tf.error; plotData = null; loading = false; return }
 
     const z = surfaceOf(transform, tf.data)
     if (!z) {
       plotError = `${spec.label} returned no surface.`
+      plotData = null
       loading = false
       return
     }
@@ -1133,13 +1142,16 @@
    */
   async function runOverview() {
     if (!session || signalCols.length === 0) return
+    // A re-run (new preprocessing) keeps the time-series window it was zoomed
+    // to; the PSD and FDD panels keep theirs through the chart's uirevision.
+    const view = plotData?.overview?.ts?.data?.view ?? null
     lastRun = { kind: 'overview' }
     const { seq, signal } = beginRun()
     loading = true
-    plotData = null
     plotError = null
     const [ts, psd, fdd] = await Promise.all([
-      post('/api/signal/timeseries', {}, null, null, signal),
+      post('/api/signal/timeseries',
+           view ? { view_start: view[0], view_end: view[1] } : {}, null, null, signal),
       post('/api/spectral/psd', { window: 'hann', nperseg: 1024, scaling: 'density' },
            null, null, signal),
       signalCols.length >= 2
@@ -1149,7 +1161,7 @@
         : Promise.resolve({ skipped: 'FDD needs at least 2 selected channels.' }),
     ])
     if (seq !== runSeq) return
-    if (ts.error && psd.error) plotError = ts.error
+    if (ts.error && psd.error) { plotError = ts.error; plotData = null }
     else plotData = { overview: { ts, psd, fdd } }
     loading = false
   }
@@ -1459,6 +1471,7 @@ settings were restored from the last time this file was open.">
             {onViewChange} {viewFetching} {fetchFullData} {fetchFullGrid}
             onStop={stopComputation}
             {activeCategory}
+            dataKey={session?.session_id ?? ''}
           />
         {/if}
       </div>
