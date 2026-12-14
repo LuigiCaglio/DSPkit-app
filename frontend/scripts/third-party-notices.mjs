@@ -6,6 +6,12 @@
 // the build lists each package that actually ended up in the bundle, with
 // its version, license and license text.  Only modules Rollup kept are
 // listed, not everything in package-lock.json.
+//
+// Plotly's 3D traces load stackgl_modules/index.js, which Plotly pre-builds
+// with about 150 packages inlined. Rollup sees it as one module, so when it is
+// in the bundle the licenses of those packages are appended from
+// licenses/plotly-stackgl-<version>.txt (written by stackgl-notices.mjs); the
+// build fails if that file is missing for the installed plotly.js.
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 
@@ -53,9 +59,11 @@ function authorName(a) {
   return (typeof a === 'string' ? a : a.name || '').replace(/\s*[<(].*$/, '').trim() || null
 }
 
-function describe(dir) {
+export function describe(dir) {
   const pj = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-  const lic = typeof pj.license === 'object' ? pj.license.type : pj.license
+  // "license" is a string, an object with "type", or an old "licenses" array
+  const lic = (typeof pj.license === 'object' ? pj.license.type : pj.license) ||
+              (Array.isArray(pj.licenses) ? pj.licenses.map((l) => l.type).join(' OR ') : null)
   let text = licenseText(dir)
   const holder = authorName(pj.author)
   if (!text && lic === 'MIT' && holder) {
@@ -63,6 +71,29 @@ function describe(dir) {
            `Copyright (c) ${holder}\n\n${MIT}`
   }
   return { name: pj.name, version: pj.version, license: lic || 'UNKNOWN', text }
+}
+
+export const block = (p) => [
+  '='.repeat(78),
+  `${p.name} ${p.version}  (${p.license})` + (p.file ? `  -- shipped as ${p.file}` : ''),
+  '='.repeat(78),
+  p.text || `License: ${p.license} (no license file in the package)`,
+  '',
+].join('\n')
+
+const STACKGL_ID = '/node_modules/plotly.js/stackgl_modules/index.js'
+
+// The licenses of the packages inlined in Plotly's pre-built stackgl bundle,
+// with their count; see the note at the top.
+function stackglNotices(root) {
+  const plotly = join(root, 'node_modules', 'plotly.js')
+  const version = JSON.parse(readFileSync(join(plotly, 'package.json'), 'utf8')).version
+  const f = join(root, 'licenses', `plotly-stackgl-${version}.txt`)
+  if (!existsSync(f)) {
+    throw new Error(`${f} not found: run node scripts/stackgl-notices.mjs`)
+  }
+  const text = readFileSync(f, 'utf8')
+  return { text, n: Number(/^(\d+) packages\.$/m.exec(text)[1]) }
 }
 
 export default function thirdPartyNotices() {
@@ -73,10 +104,14 @@ export default function thirdPartyNotices() {
     configResolved(cfg) { root = cfg.root },
     generateBundle(_opts, bundle) {
       const dirs = new Map()
+      let stackgl = null
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== 'chunk') continue
         for (const id of Object.keys(chunk.modules)) {
           if (id.startsWith('\0')) continue
+          if (!stackgl && id.replace(/\\/g, '/').endsWith(STACKGL_ID)) {
+            try { stackgl = stackglNotices(root) } catch (e) { this.error(e.message) }
+          }
           const p = packageRoot(id)
           if (p && !dirs.has(p.name) && existsSync(join(p.dir, 'package.json'))) {
             dirs.set(p.name, p.dir)
@@ -97,13 +132,6 @@ export default function thirdPartyNotices() {
       if (missing.length) {
         this.warn('no license file in: ' + missing.map((p) => p.name).join(', '))
       }
-      const block = (p) => [
-        '='.repeat(78),
-        `${p.name} ${p.version}  (${p.license})` + (p.file ? `  -- shipped as ${p.file}` : ''),
-        '='.repeat(78),
-        p.text || `License: ${p.license} (no license file in the package)`,
-        '',
-      ].join('\n')
       const head = [
         'Third-party software in the DSPkit-app frontend',
         '',
@@ -112,13 +140,15 @@ export default function thirdPartyNotices() {
         'notice covers that code only; DSPkit-app itself is under the terms in',
         'its own LICENSE file.',
         '',
-        `${pkgs.length + vendored.length} packages.`,
+        `${pkgs.length + vendored.length} packages` +
+          (stackgl ? `, plus ${stackgl.n} inside Plotly's pre-built 3D bundle (at the end).` : '.'),
         '',
       ].join('\n')
       this.emitFile({
         type: 'asset',
         fileName: 'THIRD_PARTY_NOTICES.txt',
-        source: head + [...vendored, ...pkgs].map(block).join('\n'),
+        source: head + [...vendored, ...pkgs].map(block).join('\n') +
+          (stackgl ? '\n\n' + '#'.repeat(78) + '\n' + stackgl.text : ''),
       })
     },
   }

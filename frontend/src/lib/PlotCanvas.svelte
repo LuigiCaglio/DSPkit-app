@@ -1,6 +1,6 @@
 <script>
   import { onDestroy } from 'svelte'
-  import Plotly from 'plotly.js-dist-min'
+  import Plotly from './plotly.js'
 
   // One Plotly div. Takes a finished spec from plotSpec.js so the same chart
   // definition can be mounted in the main area, a grid cell, or an Overview row.
