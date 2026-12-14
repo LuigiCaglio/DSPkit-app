@@ -876,9 +876,8 @@ plotted trace and are always sent.
   the last two are usually short. Worth a look.
 - **Gzip.** Still not installed, and now much less interesting: at 2-3 MB the
   2-3x it buys costs ~2 s of CPU. Revisit only alongside §6, serving remotely.
-- **`MAX_PLOT_POINTS = 50_000` in the frontend** is now a backstop rather than
-  the working limit, since the server sends ~8000. Worth lowering to match, but
-  it does no harm.
+- **`MAX_PLOT_POINTS`** in the frontend is now 10,000 (done 2026-12-14), as
+  lines are SVG since scattergl was dropped for its ISC-licensed packages.
 - **Grid and overlay export do not re-fetch**, so they would write thinned rows
   if they ever saw a thinned payload. They cannot today: all three thinned tabs
   are `multi` scope, while the grid path is only reachable from `single` and the

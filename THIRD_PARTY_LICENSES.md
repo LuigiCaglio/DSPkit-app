@@ -6,18 +6,18 @@ build writes the full list, with each package's version, licence and licence
 text, to [`frontend/dist/THIRD_PARTY_NOTICES.txt`](frontend/dist/THIRD_PARTY_NOTICES.txt)
 (`frontend/scripts/third-party-notices.mjs`).
 
-That list has two parts:
+It lists the packages Vite bundled: Plotly.js and its dependencies (only the
+trace types registered in `frontend/src/lib/plotly.js`), Svelte and its
+runtime. Every one is under the MIT or BSD-3-Clause licence.
 
-- the packages Vite bundled: Plotly.js and its dependencies (only the trace
-  types registered in `frontend/src/lib/plotly.js`), Svelte and its runtime;
-- the packages inside `plotly.js/stackgl_modules/index.js`, which Plotly
-  pre-builds and its 3D surface plot loads. Vite sees that file as one module,
-  so their licences come from `frontend/licenses/plotly-stackgl-<version>.txt`,
-  written by `node frontend/scripts/stackgl-notices.mjs`. Rerun it after
-  changing the plotly.js version; the build stops if the file is missing.
-
-Every licence in it is permissive: MIT, BSD-3-Clause, ISC, Zlib, Apache-2.0,
-Unlicense and the Boost Software License.
+To keep it that way, the app registers no WebGL or 3D trace type (those load
+packages under ISC, Zlib and other licences), and the three matrix functions
+Plotly's core takes from gl-mat4 (Zlib) come from `frontend/src/vendor/mat4`,
+written for this app and tested against gl-mat4. Should a 3D trace be
+registered again, the build appends the licences of the packages inside
+Plotly's pre-built 3D bundle from
+`frontend/licenses/plotly-stackgl-<version>.txt` (written by
+`node frontend/scripts/stackgl-notices.mjs`).
 
 The Python packages the backend needs (FastAPI MIT, uvicorn BSD-3-Clause,
 python-multipart Apache-2.0, NumPy BSD-3-Clause, SciPy BSD-3-Clause) are not

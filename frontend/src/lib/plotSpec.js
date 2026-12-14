@@ -7,22 +7,20 @@
 import { withUnit, psdUnit, csdUnit, densityUnit, squared, product,
          commonUnitByName } from './units.js'
 
-export const MAX_PLOT_POINTS = 50_000
-
 /**
- * Above this many points a line is drawn with WebGL rather than SVG.
+ * The most points one line is drawn with.
  *
- * SVG makes one path the browser re-lays-out on every pan and zoom; past a few
- * tens of thousands of points in a chart that is what made the KW51 records
- * crawl. WebGL draws the same line in a fraction of the time. It is kept to
- * full-size charts: browsers cap a page at about 16 WebGL contexts, and a
- * small-multiples grid would spend one per cell.
+ * Lines are SVG: Plotly's WebGL lines bring in packages under the ISC
+ * license, and the app ships only MIT, BSD and Apache code. SVG lays out one
+ * path per line on every pan and zoom, so the budget is kept to what a chart
+ * can show: min and max per bin (below) keep every peak at this size, and a
+ * zoom windows the data before thinning it, so detail comes back on zoom.
  */
-export const GL_MIN_POINTS = 2000
+export const MAX_PLOT_POINTS = 10_000
 
-/** 'scattergl' for a long line in a full-size chart, 'scatter' otherwise. */
-export function lineType(nPoints, cell = false) {
-  return !cell && nPoints > GL_MIN_POINTS ? 'scattergl' : 'scatter'
+/** The trace type for a line: always SVG 'scatter' (see MAX_PLOT_POINTS). */
+export function lineType() {
+  return 'scatter'
 }
 
 /** First index with x[i] >= v, assuming x ascending. */
@@ -123,26 +121,6 @@ export function isDownsampledFor(tab, d) {
 export const LOG_Y_TABS = new Set(['fft', 'psd', 'peaks', 'envelope', 'fdd'])
 
 export const HEATMAP_SCALES = ['Viridis', 'Cividis', 'Magma', 'Inferno']
-
-/**
- * Thin a 2-D grid for a 3-D surface.
- *
- * A spectrogram is routinely hundreds of frequency bins by thousands of frames.
- * A heatmap draws that as an image and does not care; a surface has to build a
- * mesh, and hundreds of thousands of vertices makes the view unusable to rotate
- * for a picture that a thinned grid draws identically.
- */
-const SURFACE_MAX = 160
-
-function thinSurface(x, y, z) {
-  const sx = Math.max(1, Math.ceil(x.length / SURFACE_MAX))
-  const sy = Math.max(1, Math.ceil(y.length / SURFACE_MAX))
-  if (sx === 1 && sy === 1) return { x, y, z }
-  const xi = x.filter((_, i) => i % sx === 0)
-  const yi = y.filter((_, i) => i % sy === 0)
-  const zi = z.filter((_, r) => r % sy === 0).map(row => row.filter((_, c) => c % sx === 0))
-  return { x: xi, y: yi, z: zi }
-}
 
 /** Largest |value| in a 2-D array, ignoring non-finite entries. */
 function peakAbs(z) {
@@ -362,21 +340,9 @@ export function buildPlot(tab, d, opts) {
    * a streak. dB relative to the peak, with an explicit dynamic range, is what
    * makes the structure visible.
    */
-  /**
-   * Axis titles for a time-frequency view.
-   *
-   * A 3-D surface puts its axes inside `scene` rather than at the top level, so
-   * the tab branches ask for them here instead of writing xaxis/yaxis directly.
-   */
-  const tfAxes = () => tf.surface3d
-    ? { scene: {
-          xaxis: { title: { text: 'Time [s]' }, gridcolor: T.grid },
-          yaxis: { title: { text: 'Frequency [Hz]' }, gridcolor: T.grid },
-          zaxis: { title: { text: tf.db ? 'dB re peak' : 'Magnitude' }, gridcolor: T.grid },
-          camera: { eye: { x: 1.5, y: -1.6, z: 0.9 } },
-        } }
-    : { xaxis: { ...L.xaxis, title: 'Time [s]' },
-        yaxis: { ...L.yaxis, title: 'Frequency [Hz]' } }
+  /** Axis titles for a time-frequency view. */
+  const tfAxes = () => ({ xaxis: { ...L.xaxis, title: 'Time [s]' },
+                          yaxis: { ...L.yaxis, title: 'Frequency [Hz]' } })
 
   const heatmap = (x, y, z, { carriesSignalUnit = false } = {}) => {
     const { db = true, rangeDb = 60, clipPct = 99, colorscale = 'Viridis' } = tf
@@ -399,17 +365,6 @@ export function buildPlot(tab, d, opts) {
     const bar = {
       thickness: cell ? 10 : 14, outlinewidth: 0,
       title: { text: unit, side: 'right', font: { size: cell ? 9 : 11 } },
-    }
-
-    if (tf.surface3d) {
-      const t = thinSurface(x, y, zz)
-      return [{
-        x: t.x, y: t.y, z: t.z, type: 'surface', colorscale,
-        ...(zmin != null ? { cmin: zmin, cmax: zmax, cauto: false } : {}),
-        colorbar: bar,
-        contours: { z: { show: false } },
-        hovertemplate: `%{x:.4g} s, %{y:.4g} Hz — %{z:.3g} ${db ? 'dB' : ''}<extra></extra>`,
-      }]
     }
 
     return [{

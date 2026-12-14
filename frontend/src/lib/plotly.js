@@ -5,16 +5,16 @@
  * packages inside it from the third-party notices.
  *
  * A new trace type must be registered here, or Plotly rejects it at draw
- * time with "trace type not found".
+ * time with "trace type not found". Only SVG and canvas traces are used:
+ * scattergl and the 3-D traces bring in packages under licenses other than
+ * MIT, BSD and Apache (ISC, Zlib, ...), which the app does not ship.
  */
 import Plotly from 'plotly.js/lib/core'
 import scatter from 'plotly.js/lib/scatter'
-import scattergl from 'plotly.js/lib/scattergl'
 import bar from 'plotly.js/lib/bar'
 import heatmap from 'plotly.js/lib/heatmap'
 import contour from 'plotly.js/lib/contour'
-import surface from 'plotly.js/lib/surface'
 
-Plotly.register([scatter, scattergl, bar, heatmap, contour, surface])
+Plotly.register([scatter, bar, heatmap, contour])
 
 export default Plotly
