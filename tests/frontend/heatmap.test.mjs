@@ -73,7 +73,12 @@ test('linear mode clips the top percentile instead of letting outliers own the r
 })
 
 test('the colour ramp is configurable, and only perceptually uniform ones ship', () => {
-  assert.equal(trace({ colorscale: 'Cividis' }).colorscale, 'Cividis')
+  // explicit stops: Plotly knows no 'Magma' or 'Inferno' and would draw its default
+  const scales = HEATMAP_SCALES.map(name => JSON.stringify(trace({ colorscale: name }).colorscale))
+  assert.equal(new Set(scales).size, HEATMAP_SCALES.length, 'each ramp draws differently')
+  const magma = trace({ colorscale: 'Magma' }).colorscale
+  assert.deepEqual(magma[0], [0, '#000004'])
+  assert.deepEqual(magma[magma.length - 1], [1, '#fcfdbf'])
   assert.deepEqual(HEATMAP_SCALES, ['Viridis', 'Cividis', 'Magma', 'Inferno'])
   for (const bad of ['Jet', 'Rainbow', 'Turbo', 'Portland'])
     assert.ok(!HEATMAP_SCALES.includes(bad), `${bad} is not perceptually uniform`)

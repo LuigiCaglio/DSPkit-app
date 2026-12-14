@@ -1,6 +1,7 @@
 <script>
   import { onDestroy } from 'svelte'
   import Plotly from './plotly.js'
+  import Surface3D from './Surface3D.svelte'
 
   // One Plotly div. Takes a finished spec from plotSpec.js so the same chart
   // definition can be mounted in the main area, a grid cell, or an Overview row.
@@ -11,7 +12,10 @@
 
   let el = $state(null)
   let observer = null
-  let bound = false
+  let boundEl = null
+
+  // A 3D surface is not drawn by Plotly (see Surface3D.svelte).
+  let surface = $derived(spec?.traces?.length === 1 && spec.traces[0].type === 'surface')
 
   /**
    * Carry legend-hidden traces over a redraw of the same chart. Zooming
@@ -35,7 +39,7 @@
   // is deliberately no onMount plot creation to race it.
   $effect(() => {
     const _ = spec
-    if (!el) return
+    if (!el || surface) return
     const layout = spec?.layout ?? {}
     Plotly.react(el, keepLegendHidden(el, spec?.traces ?? []),
                  uirev != null && spec ? { ...layout, uirevision: uirev } : layout,
@@ -45,13 +49,14 @@
     // when the event fires. Binding the handlers themselves froze whichever
     // were set on the first draw: the main chart is reused across tabs, so
     // after opening FFT (zoom only) the FDD tab never got its click, and
-    // picking a frequency on the singular-value curves did nothing.
-    if (!bound && typeof el.on === 'function') {
+    // picking a frequency on the singular-value curves did nothing. Bound per
+    // div: switching to a 3D surface and back makes a new one.
+    if (boundEl !== el && typeof el.on === 'function') {
       el.on('plotly_relayout', (e) => onRelayout?.(e))
       el.on('plotly_click', (e) => onClick?.(e))
       el.on('plotly_selected', (e) => onSelected?.(e))
       el.on('plotly_deselect', () => onSelected?.(null))
-      bound = true
+      boundEl = el
     }
   })
 
@@ -67,4 +72,8 @@
   onDestroy(() => { if (el) Plotly.purge(el) })
 </script>
 
-<div bind:this={el} class="plot-canvas" style={height ? `height:${height}` : ''}></div>
+{#if surface}
+  <div class="plot-canvas" style={height ? `height:${height}` : ''}><Surface3D {spec} /></div>
+{:else}
+  <div bind:this={el} class="plot-canvas" style={height ? `height:${height}` : ''}></div>
+{/if}

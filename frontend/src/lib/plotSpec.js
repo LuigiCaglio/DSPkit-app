@@ -4,6 +4,7 @@
 // renderable into the main canvas, a small-multiples grid cell, or an Overview
 // panel. Nothing here touches the DOM or component state.
 
+import { plotlyScale } from './colorscales.js'
 import { withUnit, psdUnit, csdUnit, densityUnit, squared, product,
          commonUnitByName } from './units.js'
 
@@ -121,6 +122,26 @@ export function isDownsampledFor(tab, d) {
 export const LOG_Y_TABS = new Set(['fft', 'psd', 'peaks', 'envelope', 'fdd'])
 
 export const HEATMAP_SCALES = ['Viridis', 'Cividis', 'Magma', 'Inferno']
+
+/**
+ * Thin a 2-D grid for a 3-D surface.
+ *
+ * A spectrogram is routinely hundreds of frequency bins by thousands of frames.
+ * A heatmap draws that as an image and does not care; a surface has to build a
+ * mesh, and hundreds of thousands of vertices makes the view unusable to rotate
+ * for a picture that a thinned grid draws identically.
+ */
+const SURFACE_MAX = 160
+
+function thinSurface(x, y, z) {
+  const sx = Math.max(1, Math.ceil(x.length / SURFACE_MAX))
+  const sy = Math.max(1, Math.ceil(y.length / SURFACE_MAX))
+  if (sx === 1 && sy === 1) return { x, y, z }
+  const xi = x.filter((_, i) => i % sx === 0)
+  const yi = y.filter((_, i) => i % sy === 0)
+  const zi = z.filter((_, r) => r % sy === 0).map(row => row.filter((_, c) => c % sx === 0))
+  return { x: xi, y: yi, z: zi }
+}
 
 /** Largest |value| in a 2-D array, ignoring non-finite entries. */
 function peakAbs(z) {
@@ -340,9 +361,22 @@ export function buildPlot(tab, d, opts) {
    * a streak. dB relative to the peak, with an explicit dynamic range, is what
    * makes the structure visible.
    */
-  /** Axis titles for a time-frequency view. */
-  const tfAxes = () => ({ xaxis: { ...L.xaxis, title: 'Time [s]' },
-                          yaxis: { ...L.yaxis, title: 'Frequency [Hz]' } })
+  /**
+   * Axis titles for a time-frequency view.
+   *
+   * A 3-D surface puts its axes inside `scene` rather than at the top level, so
+   * the tab branches ask for them here instead of writing xaxis/yaxis directly.
+   * The surface is drawn by Surface3D.svelte (see PlotCanvas), which reads the
+   * titles from this `scene`.
+   */
+  const tfAxes = () => tf.surface3d
+    ? { scene: {
+          xaxis: { title: { text: 'Time [s]' }, gridcolor: T.grid },
+          yaxis: { title: { text: 'Frequency [Hz]' }, gridcolor: T.grid },
+          zaxis: { title: { text: tf.db ? 'dB re peak' : 'Magnitude' }, gridcolor: T.grid },
+        } }
+    : { xaxis: { ...L.xaxis, title: 'Time [s]' },
+        yaxis: { ...L.yaxis, title: 'Frequency [Hz]' } }
 
   const heatmap = (x, y, z, { carriesSignalUnit = false } = {}) => {
     const { db = true, rangeDb = 60, clipPct = 99, colorscale = 'Viridis' } = tf
@@ -367,8 +401,20 @@ export function buildPlot(tab, d, opts) {
       title: { text: unit, side: 'right', font: { size: cell ? 9 : 11 } },
     }
 
+    if (tf.surface3d) {
+      // Not drawn by Plotly: PlotCanvas hands type 'surface' to Surface3D.
+      // Plotly's own surface loads a pre-built bundle of ~145 packages, some
+      // under licenses beyond MIT and BSD (see THIRD_PARTY_LICENSES.md).
+      const t = thinSurface(x, y, zz)
+      return [{
+        x: t.x, y: t.y, z: t.z, type: 'surface', colorscale,
+        ...(zmin != null ? { cmin: zmin, cmax: zmax } : {}),
+        colorbar: bar, unit, db,
+      }]
+    }
+
     return [{
-      x, y, z: zz, type: 'heatmap', colorscale,
+      x, y, z: zz, type: 'heatmap', colorscale: plotlyScale(colorscale),
       ...(zmin != null ? { zmin, zmax, zauto: false } : {}),
       colorbar: bar,
       hovertemplate: `%{x:.4g} s, %{y:.4g} Hz — %{z:.3g} ${db ? 'dB' : ''}<extra></extra>`,
@@ -1341,7 +1387,7 @@ export function buildExplorer(d, opts) {
   }
 
   const traces = [{
-    x: times, y: freqs, z: zz, type: 'heatmap', colorscale,
+    x: times, y: freqs, z: zz, type: 'heatmap', colorscale: plotlyScale(colorscale),
     ...(zmin != null ? { zmin, zmax, zauto: false } : {}),
     xaxis: 'x', yaxis: 'y',
     colorbar: {

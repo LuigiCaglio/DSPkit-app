@@ -10,8 +10,10 @@ It lists the packages Vite bundled: Plotly.js and its dependencies (only the
 trace types registered in `frontend/src/lib/plotly.js`), Svelte and its
 runtime. Every one is under the MIT or BSD-3-Clause licence.
 
-To keep it that way, the app registers no WebGL or 3D trace type (those load
-packages under ISC, Zlib and other licences), and the three matrix functions
+To keep it that way, the app registers no WebGL or 3D Plotly trace type
+(those load packages under ISC, Zlib and other licences): the 3D surface of
+the time-frequency tabs is drawn by the app's own renderer
+(`frontend/src/lib/scene3d.js`, `Surface3D.svelte`). The three matrix functions
 Plotly's core takes from gl-mat4 (Zlib) come from `frontend/src/vendor/mat4`,
 written for this app and tested against gl-mat4. Should a 3D trace be
 registered again, the build appends the licences of the packages inside
