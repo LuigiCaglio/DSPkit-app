@@ -112,11 +112,12 @@ export function boundsOf(...nodeArrays) {
 }
 
 /**
- * The function from a world point to [screen x, screen y, depth] in a W x H
- * canvas. The box `bounds`, seen from `cam.fit` (the camera itself when it
- * has none), fills `fill` of the canvas, times the camera zoom.
+ * The numbers behind projector(): the box centre `c`, the camera basis
+ * (r, u, d), the scale `s` in pixels per world unit, the screen origin
+ * (ox, oy), and `radius`, the box's half-diagonal (|depth| never exceeds
+ * it). Shared with the WebGL surface (gl3d.js), so both draw the same view.
  */
-export function projector(cam, bounds, W, H, fill = 0.96) {
+export function viewTransform(cam, bounds, W, H, fill = 0.96) {
   const { r, u, d } = basis(cam)
   const c = [0, 1, 2].map(k => {
     const b = bounds[['x', 'y', 'z'][k]]
@@ -128,7 +129,16 @@ export function projector(cam, bounds, W, H, fill = 0.96) {
   const ext = (v) => Math.abs(half[0] * v[0]) + Math.abs(half[1] * v[1]) + Math.abs(half[2] * v[2])
   const ex = ext(f.r) || 1, ey = ext(f.u) || 1
   const s = cam.zoom * fill * Math.min(W / (2 * ex), H / (2 * ey))
-  const ox = W / 2 + cam.panX, oy = H / 2 + cam.panY
+  return { c, r, u, d, s, ox: W / 2 + cam.panX, oy: H / 2 + cam.panY, radius: Math.hypot(...half) || 1 }
+}
+
+/**
+ * The function from a world point to [screen x, screen y, depth] in a W x H
+ * canvas. The box `bounds`, seen from `cam.fit` (the camera itself when it
+ * has none), fills `fill` of the canvas, times the camera zoom.
+ */
+export function projector(cam, bounds, W, H, fill = 0.96) {
+  const { c, r, u, d, s, ox, oy } = viewTransform(cam, bounds, W, H, fill)
   return (p) => {
     const x = p[0] - c[0], y = p[1] - c[1], z = (p[2] ?? 0) - c[2]
     return [
@@ -347,7 +357,7 @@ function drawAxisLabels(ctx, proj, W, H, spec, color) {
 }
 
 /** How much of the canvas the box fills: less with axes, to leave room for their labels. */
-function fillOf(opts) {
+export function fillOf(opts) {
   return opts.fill ?? (opts.axes ? 0.8 : 0.96)
 }
 
@@ -378,12 +388,16 @@ export function pick(scene, cam, bounds, W, H, x, y, opts = {}, maxDist = 10) {
  * for a high-density display first). `opts.background` fills the region
  * first, `opts.triad` (default true) draws the axis directions,
  * `opts.labelFont` sets the font of the point labels, `opts.axes` (see
- * axisSpec) draws the axis box with its grid, ticks and titles, and
- * `opts.fill` overrides how much of the region the box fills.
+ * axisSpec) draws the axis box with its grid, ticks and titles,
+ * `opts.fill` overrides how much of the region the box fills, and
+ * `opts.layer` ('back' or 'front') draws one side of a WebGL surface.
  */
 export function render(ctx, W, H, scene, cam, bounds, opts = {}) {
+  // layer 'back': background and grid only; 'front': everything else, on a
+  // transparent canvas. A WebGL surface (gl3d.js) goes between the two.
+  const layer = opts.layer ?? 'all'
   ctx.save()
-  if (opts.background) {
+  if (opts.background && layer !== 'front') {
     ctx.fillStyle = opts.background
     ctx.fillRect(0, 0, W, H)
   } else {
@@ -391,7 +405,11 @@ export function render(ctx, W, H, scene, cam, bounds, opts = {}) {
   }
   const proj = projector(cam, bounds, W, H, fillOf(opts))
   const axes = opts.axes && axisSpec(opts.axes, bounds)
-  if (axes) drawAxisGrid(ctx, proj, cam, axes, opts.axes.grid ?? 'rgba(128, 128, 128, 0.25)')
+  if (axes && layer !== 'front') drawAxisGrid(ctx, proj, cam, axes, opts.axes.grid ?? 'rgba(128, 128, 128, 0.25)')
+  if (layer === 'back') {
+    ctx.restore()
+    return
+  }
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   for (const p of depthSorted(scene, proj)) {

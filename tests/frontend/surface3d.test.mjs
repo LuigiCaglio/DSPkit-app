@@ -55,3 +55,15 @@ test('faces with a missing value are left out rather than drawn as spikes', () =
   assert.equal(scene.tris.length, 0)
   assert.equal(scene.hoverPoints.length, 5)
 })
+
+test('the WebGL faces match the canvas faces: two triangles per cell, same colour', () => {
+  const tr = { x: [0, 1, 2], y: [10, 20], z: [[0, 1, 2], [3, 4, 5]], colorscale: 'Viridis', cmin: 0, cmax: 5 }
+  const { scene } = surfaceScene(tr)
+  const { positions, colors } = scene.faces
+  assert.equal(positions.length, scene.tris.length * 6 * 3)
+  assert.equal(colors.length, positions.length)
+  // first triangle = corners 0, 1, 2 of the first cell
+  assert.deepEqual([...positions.slice(0, 9)].map(v => +v.toFixed(6)),
+                   scene.tris[0].pts.slice(0, 3).flat().map(v => +v.toFixed(6)))
+  assert.equal(`rgb(${colors[0]},${colors[1]},${colors[2]})`, scene.tris[0].fill)
+})

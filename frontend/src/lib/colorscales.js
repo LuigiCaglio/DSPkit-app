@@ -30,13 +30,17 @@ const hexRgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
  * entry k is the colour at k / (n - 1). Unknown names give Viridis.
  */
 export function colorTable(name, n = 256) {
+  return colorTableRGB(name, n).map(c => `rgb(${c[0]},${c[1]},${c[2]})`)
+}
+
+/** As colorTable, with each colour as [r, g, b] (0-255). */
+export function colorTableRGB(name, n = 256) {
   const s = (STOPS[name] ?? STOPS.Viridis).map(hexRgb)
   const out = []
   for (let k = 0; k < n; k++) {
     const t = k / (n - 1) * (s.length - 1)
     const i = Math.min(s.length - 2, Math.floor(t)), f = t - i
-    const c = [0, 1, 2].map(j => Math.round(s[i][j] + f * (s[i + 1][j] - s[i][j])))
-    out.push(`rgb(${c[0]},${c[1]},${c[2]})`)
+    out.push([0, 1, 2].map(j => Math.round(s[i][j] + f * (s[i + 1][j] - s[i][j]))))
   }
   return out
 }

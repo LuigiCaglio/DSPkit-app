@@ -8,14 +8,24 @@
   // the view redraws when either is replaced. view: a preset's name or
   // { yaw, pitch }. axes: the axis box (scene3d.js render opts.axes), or
   // null for none. legend: [{ label, color }], drawn in the top-left corner.
+  //
+  // A scene may carry `faces` ({ positions, colors }, see gl3d.js): those are
+  // drawn with WebGL, between a back canvas (background, grid) and the front
+  // one (everything else). Without WebGL the scene's `tris` are drawn instead.
   import { untrack } from 'svelte'
-  import { camera, render, pick } from './scene3d.js'
+  import { camera, render, pick, fillOf } from './scene3d.js'
+  import { createFaceRenderer } from './gl3d.js'
 
   let { scene = null, bounds = null, view = '3D', legend = [], textColor = null,
         axes = null, triad = true, background = null } = $props()
 
   let wrapEl = $state(null)
   let canvasEl = $state(null)
+  let backEl = $state(null)
+  let glEl = $state(null)
+  let glr = null                 // the WebGL face renderer, once glEl exists
+  let glFailed = false
+  const useGL = $derived(!!scene?.faces)
   let tip = $state(null)
   // Not $state: the camera changes on every mouse move, and only the canvas
   // shows it. The view given at mount is the starting preset; setView changes it.
@@ -36,18 +46,55 @@
 
   const opts = () => ({ triadTextColor: textColor, axes, triad, background })
 
+  function ctx2d(el, w, h, dpr) {
+    if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
+      el.width = Math.round(w * dpr)
+      el.height = Math.round(h * dpr)
+    }
+    const ctx = el.getContext('2d')
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    return ctx
+  }
+
+  /** The WebGL renderer, made on first use; null without WebGL. */
+  function faceRenderer() {
+    if (!glr && !glFailed && glEl) {
+      try { glr = createFaceRenderer(glEl) } catch { glr = null }
+      if (!glr) glFailed = true
+    }
+    return glr
+  }
+
   export function draw() {
     if (!canvasEl || !scene || !bounds) return
     const dpr = window.devicePixelRatio || 1
     const w = canvasEl.clientWidth, h = canvasEl.clientHeight
     if (!w || !h) return
-    if (canvasEl.width !== Math.round(w * dpr) || canvasEl.height !== Math.round(h * dpr)) {
-      canvasEl.width = Math.round(w * dpr)
-      canvasEl.height = Math.round(h * dpr)
+    const o = opts()
+    const gl = useGL ? faceRenderer() : null
+    if (gl && backEl) {
+      render(ctx2d(backEl, w, h, dpr), w, h, scene, cam, bounds, { ...o, layer: 'back' })
+      gl.setFaces(scene.faces)
+      gl.draw(cam, bounds, w, h, fillOf(o), dpr)
+      render(ctx2d(canvasEl, w, h, dpr), w, h, { ...scene, tris: [] }, cam, bounds, { ...o, layer: 'front' })
+    } else {
+      render(ctx2d(canvasEl, w, h, dpr), w, h, scene, cam, bounds, o)
     }
-    const ctx = canvasEl.getContext('2d')
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    render(ctx, w, h, scene, cam, bounds, opts())
+  }
+
+  /** The view as drawn, every layer in one canvas at device resolution. */
+  export function snapshot() {
+    draw()
+    const out = document.createElement('canvas')
+    out.width = canvasEl.width
+    out.height = canvasEl.height
+    const ctx = out.getContext('2d')
+    for (const el of [backEl, glEl, canvasEl]) {
+      if (el && el.width === out.width && el.height === out.height && (el === canvasEl || (useGL && glr))) {
+        ctx.drawImage(el, 0, 0)
+      }
+    }
+    return out
   }
 
   // One redraw per display frame, however many mouse events arrive.
@@ -95,11 +142,20 @@
     schedule()
   }
 
+  // A surface has tens of thousands of hover targets: look once per frame,
+  // at the latest mouse position.
+  let hoverAt = null, hoverFrame = 0
   function hover(e) {
     if (!scene || !bounds) return
     const r = canvasEl.getBoundingClientRect()
-    tip = pick(scene, cam, bounds, canvasEl.clientWidth, canvasEl.clientHeight,
-               e.clientX - r.left, e.clientY - r.top, opts())
+    hoverAt = [e.clientX - r.left, e.clientY - r.top]
+    if (hoverFrame) return
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0
+      if (!hoverAt || drag) return
+      tip = pick(scene, cam, bounds, canvasEl.clientWidth, canvasEl.clientHeight,
+                 hoverAt[0], hoverAt[1], opts())
+    })
   }
 
   function onPointerUp(e) {
@@ -116,13 +172,18 @@
 </script>
 
 <div class="view3d" bind:this={wrapEl}>
+  {#if useGL}
+    <canvas class="layer" bind:this={backEl}></canvas>
+    <canvas class="layer" bind:this={glEl}></canvas>
+  {/if}
   <canvas
+    class="front"
     bind:this={canvasEl}
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
     onpointercancel={onPointerUp}
-    onpointerleave={() => { tip = null }}
+    onpointerleave={() => { tip = null; hoverAt = null }}
     onwheel={onWheel}
     ondblclick={() => setView(preset)}
     oncontextmenu={(e) => e.preventDefault()}
@@ -141,8 +202,10 @@
 
 <style>
   .view3d { position: relative; width: 100%; height: 100%; overflow: hidden; }
-  canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
-  canvas:active { cursor: grabbing; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+  .front { position: relative; cursor: grab; touch-action: none; }
+  .front:active { cursor: grabbing; }
   .legend {
     position: absolute; top: 0.4rem; left: 0.5rem;
     display: flex; flex-direction: column; gap: 0.15rem;

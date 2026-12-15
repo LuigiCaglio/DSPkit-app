@@ -65,8 +65,8 @@ envelope at that frequency.*
 
 *The same surface in 3D — optional, and off by default. It shows the shape of a
 ridge better than a heatmap does; the flat view is better for reading a value
-off, since peaks hide what is behind them. Drag to rotate, scroll to zoom, and
-hover for the value at a point.*
+off, since peaks hide what is behind them. Drag to rotate, scroll to zoom, hover
+for the value at a point, and save the view with its PNG button.*
 
 Per-channel physical units carry onto every axis. Sessions resume where you left
 them. Any result exports to CSV.
