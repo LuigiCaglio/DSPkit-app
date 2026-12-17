@@ -930,7 +930,7 @@
   )
 </script>
 
-<div class="plot-wrap" bind:this={reportRoot}>
+<div class="plot-wrap" class:comparing={canSplit && splitView} bind:this={reportRoot}>
   {#if reportError}<div role="alert" class="ov-fail">{reportError}</div>{/if}
 
   {#if csvError}<div role="alert" class="ov-fail">{csvError}</div>{/if}
@@ -1797,6 +1797,11 @@
 </div>
 
 <style>
+  .comparing > :global(.pane-outer),
+  .comparing > :global(.pane-outer) > :global(.pane) {
+    min-height: 420px;
+  }
+
   /* ── explorer ─────────────────────────────────────────────────────────── */
   /* One tall figure rather than a stack of panes: the panels only mean
      anything next to each other, so they resize together. */
