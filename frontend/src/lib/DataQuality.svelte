@@ -20,7 +20,7 @@
       time_col:-1, fs:1, signal_cols:JSON.stringify(cols), include_raw:false, max_points:0}
     for (const [k,v] of Object.entries(fields)) fd.set(k,String(v))
     const controller = new AbortController()
-    status = 'Checking original samples?'
+    status = 'Checking original samples...'
     const timer = setTimeout(async () => {
       try {
         const res = await fetch('/api/signal/timeseries?win_unit=samples&win_end='+n,
@@ -39,15 +39,15 @@
             if (!Number.isFinite(x)) bad++
             if (x !== v[0]) constant = false
           }
-          if (bad) issues.push(name+' ? '+bad+' missing or non-finite values')
-          else if (constant) issues.push(name+' ? constant signal')
+          if (bad) issues.push(name+' \u00b7 '+bad+' missing or non-finite values')
+          else if (constant) issues.push(name+' \u00b7 constant signal')
         })
         if (clock) {
           if (clock.invalid) issues.push(clock.invalid+' invalid timestamps')
           if (clock.repeated) issues.push(clock.repeated+' repeated timestamps')
           if (clock.reversed) issues.push(clock.reversed+' backward time steps')
-          if (clock.irregular) issues.push(clock.irregular+' intervals deviate by more than 1% from the median.')
-          if (clock.missing) issues.push('Possible missing samples: '+clock.missing+' (estimated from gaps).')
+          if (clock.irregular) issues.push(clock.irregular+(clock.irregular === 1 ? ' interval deviates' : ' intervals deviate')+' by more than 1% from the median.')
+          if (clock.missing) issues.push('Estimated missing samples: '+clock.missing+'.')
           if (clock.intervals < 2) issues.push('Too few increasing timestamps.')
         }
         report = {clock, issues, n}
@@ -62,18 +62,18 @@
 </script>
 
 <section aria-label="Data quality" class:warn>
-  <header>Data quality <span>{status ? 'Pending' : warn ? 'Review' : 'Checked'}</span></header>
+  <header>Data quality <span>{status.startsWith('Checking') ? 'Pending' : warn ? 'Review' : 'Checked'}</span></header>
   {#if limits}
     <div class="metrics">
       <div>Output Nyquist<b>{fmt(limits.nyquist)} Hz</b></div>
-      <div>Input FFT bins<b>{fmt(limits.spacing)} Hz</b></div>
+      <div>FFT bin spacing<b>{fmt(limits.spacing)} Hz</b></div>
     </div>
   {:else}
     <strong>Check sample rate and record length.</strong>
   {/if}
   <p aria-live="polite">{status}</p>
   {#if report}
-    <p>{report.n < session.n_samples ? 'First ' : 'All '}{report.n.toLocaleString()} rows ? selected inputs</p>
+    <p>{report.n < session.n_samples ? 'First ' : 'All '}{report.n.toLocaleString()} rows &middot; selected inputs</p>
     {#if timeCol < 0}
       <p>Rate {source}. No active time column.</p>
       {#if candidate >= 0}<p>Timing check on rejected candidate {session.column_names[candidate]}.</p>{/if}
@@ -95,7 +95,7 @@
     <p>Input FFT spacing uses the full untrimmed record (fs / N). Shorter segments widen spacing. Window choice affects which peaks can be separated.</p>
     <p>Frequencies above the recording Nyquist limit{limits ? ' ('+fmt(rate/2)+' Hz)' : ''} can alias into the signal. Check acquisition filtering. Samples alone cannot rule out aliasing.</p>
   </details>
-  <div class="chain">Preprocessing ? {steps.length || 'Off'}</div>
+  <div class="chain">Preprocessing &middot; {steps.length || 'Off'}</div>
   {#if steps.length}<ol>{#each steps as step}<li>{step}</li>{/each}</ol>{/if}
 </section>
 

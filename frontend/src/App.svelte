@@ -192,7 +192,7 @@
         bits.push(`window ${has(s) ? s : 'start'}–${has(e) ? e : 'end'} ${preproc.winUnit}`)
       }
     }
-    if (preproc.detrendEnabled) {
+    if (preproc.detrendEnabled && preproc.detrendOrder != null) {
       const DT = ['mean removed', 'linear detrend', 'quadratic detrend', 'cubic detrend']
       bits.push(DT[preproc.detrendOrder] ?? `detrend order ${preproc.detrendOrder}`)
     }
@@ -205,7 +205,7 @@
     if (preproc.lpEnabled && preproc.lpCutoff) {
       bits.push(`low-pass ${preproc.lpCutoff} Hz (order ${preproc.lpOrder})`)
     }
-    if ((preproc.hpEnabled || preproc.lpEnabled || preproc.notchEnabled) && !preproc.zeroPhase) {
+    if (((preproc.hpEnabled && preproc.hpCutoff) || (preproc.lpEnabled && preproc.lpCutoff) || (preproc.notchEnabled && preproc.notchFreq)) && !preproc.zeroPhase) {
       bits.push('causal')
     }
     if (preproc.calculusEnabled && preproc.calculusOrder) {
@@ -221,7 +221,7 @@
         ? `${(preproc.calculusTaper * 100).toFixed(1)}% edge taper` : null].filter(Boolean).join(', ')
       bits.push(extras ? `${verb} (${extras})` : verb)
     }
-    if (preproc.resampleEnabled && preproc.targetFs) {
+    if (preproc.resampleEnabled && preproc.targetFs && Math.abs(preproc.targetFs - effectiveFs) > 0.01) {
       const down = preproc.targetFs < (session?.fs ?? fsManual)
       bits.push(`resampled to ${preproc.targetFs} Hz` +
         (down ? ` (anti-alias low-pass ${+(0.4 * preproc.targetFs).toFixed(2)} Hz)` : ''))
