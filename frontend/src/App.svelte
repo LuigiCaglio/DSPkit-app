@@ -10,7 +10,7 @@
   import { ALL_CHANNELS } from './lib/analyses.js'
   import { exportParams, importParams, resetParams } from './lib/paramStore.svelte.js'
   import { applyState, buildState, debounce, defaultPreproc } from './lib/sessionState.js'
-  import { describeRejection, impliedFs } from './lib/detect.js'
+  import { describeRejection, initialRate } from './lib/detect.js'
   import { resolveUnits, sanitizeUnits } from './lib/units.js'
   import { costPlan, surfaceOf, transformById, surfaceLimits } from './lib/explorer.js'
 
@@ -32,6 +32,7 @@
   let orientation = $state('columns')
   let headerRow   = $state(-1)
   let timeCol     = $state(-1)
+  let rateSource = $state('assumed')
   let fsManual    = $state(1000)
   let layoutOpen  = $state(false)   // the override panel stays shut unless needed
   let aboutOpen   = $state(false)
@@ -481,20 +482,13 @@
     headerRow   = data.header_row
     timeCol     = data.time_col
     sourcePath  = data.source_path ?? null
-    if (data.fs) {
-      fsManual = data.fs
-    } else {
-      // Detection refused the column, but its median interval is still a far
-      // better guess than the hardcoded 1000 Hz — for the single-dropout case
-      // it is exactly right. The banner says where this number came from.
-      const implied = impliedFs(data.detected?.time_col_rejected)
-      if (implied) fsManual = Number(implied.toPrecision(9))
-    }
-
     const saved = applyState(data.ui, {
       nColumns: data.n_columns,
       timeCol: data.time_col,
     })
+    const rate = initialRate(data, saved)
+    fsManual = rate.hz
+    rateSource = rate.source
     restored = saved !== null
 
     if (saved) {
@@ -504,7 +498,7 @@
       pairX        = saved.pairX
       pairY        = saved.pairY
       preproc      = saved.preproc
-      if (saved.fsManual) fsManual = saved.fsManual
+
       resetParams()
       importParams(saved.params)
       activeCategory = saved.activeCategory ?? 'overview'
@@ -1187,7 +1181,7 @@
         </span>
       {:else}
         <span class="status-chip">
-          <span class="dot"></span>fs {fsManual} Hz (manual)
+          <span class="dot"></span>fs {fsManual} Hz ({rateSource})
         </span>
       {/if}
       <!-- Say so when the settings on screen were restored rather than chosen
@@ -1267,6 +1261,9 @@ settings were restored from the last time this file was open.">
         Why no time column was used. Without this a record with one dropped
         sample is analysed at a made-up rate and looks entirely normal.
       -->
+      {#if !session.fs && rateSource === 'assumed'}
+        <div class="reject-banner warn" role="alert">Assuming 1000 Hz. Check the sample rate in File layout before interpreting time or frequency.</div>
+      {/if}
       {#if detectRejection}
         <div class="reject-banner" class:warn={detectRejection.severity === 'warn'}>
           <div class="reject-title">
@@ -1276,7 +1273,7 @@ settings were restored from the last time this file was open.">
           <div class="reject-detail">{detectRejection.detail}</div>
           <div class="reject-detail">
             Analysing at <strong>{fsManual} Hz</strong>{
-              detectRejection.impliedFs ? ' (this file’s median interval)' : ''
+              rateSource === 'estimated' ? ' (this file’s median interval)' : ''
             }. Change it under File layout.
           </div>
         </div>
@@ -1336,7 +1333,7 @@ settings were restored from the last time this file was open.">
           {#if !session.detected.fs}
             <div class="field">
               <label for="fs-man">Sample rate (Hz) — not in the file</label>
-              <input id="fs-man" type="number" bind:value={fsManual} min="0.001" step="1" />
+              <input id="fs-man" type="number" bind:value={fsManual} oninput={() => rateSource = 'manual'} min="0.001" step="1" />
             </div>
           {/if}
         </div>
@@ -1368,7 +1365,7 @@ settings were restored from the last time this file was open.">
           {#if timeCol < 0}
             <div class="field">
               <label for="fs-man">Sample rate (Hz)</label>
-              <input id="fs-man" type="number" bind:value={fsManual} min="0.001" step="1" />
+              <input id="fs-man" type="number" bind:value={fsManual} oninput={() => rateSource = 'manual'} min="0.001" step="1" />
             </div>
           {/if}
         </div>

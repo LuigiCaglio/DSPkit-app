@@ -131,3 +131,12 @@ test('the implied rate is offered only when it is usable', () => {
   assert.equal(impliedFs({ ...dropout, implied_fs: -3 }), null)
   assert.equal(impliedFs(null), null)
 })
+
+import { initialRate } from '../../frontend/src/lib/detect.js'
+test('a fresh untimed file never inherits the preceding rate', () => {
+  for (const fs of [200, 500]) {
+    assert.equal(initialRate({fs}).hz, fs)
+    assert.deepEqual(initialRate({}), {hz: 1000, source: 'assumed'})
+  }
+  assert.equal(initialRate({}, {fsManual: 125}).hz, 125)
+})

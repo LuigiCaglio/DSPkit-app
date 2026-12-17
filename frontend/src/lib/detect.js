@@ -102,3 +102,11 @@ export function describeRejection(rejection, columnNames = []) {
 
   return null
 }
+
+export function initialRate(data, saved) {
+  const inferred = impliedFs(data.detected?.time_col_rejected)
+  for (const [hz, source] of [[data.fs, 'detected'], [saved?.fsManual, saved?.rateSource ?? 'restored'], [inferred, 'estimated']]) {
+    if (Number.isFinite(hz) && hz > 0) return { hz: Number(hz.toPrecision(12)), source }
+  }
+  return { hz: 1000, source: 'assumed' }
+}
