@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
 
   // A vertically resizable box with a drag handle beneath it. Heights persist
-  // per `id`, so the layout you set for your own data survives a reload.
+  // per id only for fixed panels. Adaptive panels reopen fitted.
   //
   // With `fill`, the pane starts as flex:1 (filling whatever space is going)
   // and only switches to an explicit pixel height once you drag it. Double-
@@ -24,13 +24,14 @@
   // Unbound usage still needs a starting value.
   if (height === undefined) height = fill ? null : initial
 
+  export function fit() { reset() }
   let box      = $state(null)
   let dragging = $state(false)
 
   const key = id ? `dspkit.paneHeight.${id}` : null
 
   onMount(() => {
-    if (!key) return
+    if (!key || fill) return
     try {
       const v = localStorage.getItem(key)
       if (v != null) height = v === 'fill' ? null : Number(v)
@@ -38,7 +39,7 @@
   })
 
   function persist() {
-    if (!key) return
+    if (!key || fill) return
     try { localStorage.setItem(key, height == null ? 'fill' : String(height)) } catch { /* ignore */ }
   }
 
@@ -141,7 +142,7 @@
     justify-content: center;
     cursor: ns-resize;
     /* Widen the grab target beyond the visual strip without moving anything. */
-    margin: -2px 0;
+    margin: -2px 0 0;
     padding: 2px 0;
     background: transparent;
     transition: background var(--transition);

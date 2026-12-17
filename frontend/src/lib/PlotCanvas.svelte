@@ -1,5 +1,6 @@
 <script>
   import { onDestroy } from 'svelte'
+  import { plotGestures, visibleY } from './plotNavigation.js'
   import Plotly from './plotly.js'
   import Surface3D from './Surface3D.svelte'
 
@@ -36,6 +37,51 @@
       node.removeEventListener('pointerleave',hide)
     }
   })
+  let focused = $state(false)
+  let frame
+  let container
+  $effect(() => {
+    if (!focused || !container) return
+    const siblings = []
+    for (let current = container; current?.parentElement && current !== document.body; current = current.parentElement) {
+      for (const other of current.parentElement.children) {
+        if (other !== current && other instanceof HTMLElement && !other.inert) {
+          siblings.push(other)
+          other.inert = true
+        }
+      }
+    }
+    container.querySelector('.expand')?.focus({preventScroll:true})
+    return () => { for (const other of siblings) other.inert = false }
+  })
+  let autoY = $state(false)
+  let lines = $derived(spec?.traces?.some(t => t.type === 'scatter' || !t.type) &&
+    !spec?.traces?.some(t => t.z || t.type === 'bar') && (!spec.layout.xaxis?.type || spec.layout.xaxis.type === 'linear'))
+  function scaleY() {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      if (!autoY || !lines || !el?._fullLayout) return
+      const {xaxis,yaxis,yaxis2} = el._fullLayout
+      if (!xaxis || xaxis.type !== 'linear') return
+      const update = {}
+      for (const [key,axis] of Object.entries({yaxis,yaxis2})) {
+        if (!axis || !['linear','log'].includes(axis.type)) continue
+        const range = visibleY(el.data, key.replace('axis',''), [...xaxis.range].sort((a,b)=>a-b),axis.type === 'log')
+        if (range) update[key+'.range'] = axis.range[0] > axis.range[1] ? range.reverse() : range
+      }
+      if (Object.keys(update).length) Plotly.relayout(el,update)
+    })
+  }
+  $effect(() => {
+    const node = el
+    if (node) return plotGestures(node, change => Plotly.relayout(node,change), () => autoY = false)
+  })
+  function toggleScale() {
+    autoY = !autoY
+    if (autoY) scaleY()
+    else Plotly.relayout(el, { 'yaxis.autorange':true, ...(el._fullLayout.yaxis2 ? {'yaxis2.autorange':true} : {}) })
+  }
+
   let observer = null
   let boundEl = null
   const renders = new Set()
@@ -69,9 +115,9 @@
     const layout = spec?.layout ?? {}
     const render = Plotly.react(el, keepLegendHidden(el, spec?.traces ?? []),
                  uirev != null && spec ? { ...layout, uirevision: uirev } : layout,
-                 { responsive: true })
+                 { responsive: true, doubleClick:'reset+autosize', displaylogo:false })
     renders.add(render)
-    render.then(() => renders.delete(render), error => {
+    render.then(() => { renders.delete(render); if (autoY) scaleY() }, error => {
       renders.delete(render)
       console.error('Plot rendering failed', error)
     })
@@ -83,7 +129,11 @@
     // picking a frequency on the singular-value curves did nothing. Bound per
     // div: switching to a 3D surface and back makes a new one.
     if (boundEl !== el && typeof el.on === 'function') {
-      el.on('plotly_relayout', (e) => onRelayout?.(e))
+      el.on('plotly_relayout', (e) => {
+        if (autoY && Object.keys(e).some(key=>key.startsWith('xaxis.'))) scaleY()
+        onRelayout?.(e)
+      })
+      el.on('plotly_restyle', () => { if (autoY) scaleY() })
       el.on('plotly_click', (e) => onClick?.(e))
       el.on('plotly_selected', (e) => onSelected?.(e))
       el.on('plotly_deselect', () => onSelected?.(null))
@@ -103,18 +153,42 @@
   onDestroy(() => {
     // Plotly emits its final event asynchronously. Purging sooner removes
     // the emitter while a zoom or tab change is still finishing.
+    cancelAnimationFrame(frame)
     const node = boundEl
     if (node) Promise.allSettled([...renders]).then(() => Plotly.purge(node))
   })
 </script>
 
+<div bind:this={container} class="figure-frame" class:focused>
+  {#if spec}
+    <div class="figure-tools">
+      <button class="expand" aria-label={focused ? 'Exit focus' : 'Focus plot'} aria-pressed={focused}
+        title={focused ? 'Exit focus (Esc)' : 'Focus plot (F)'} onclick={() => focused = !focused}>
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d={focused ? 'M1 5h4V1 M11 1v4h4 M1 11h4v4 M11 15v-4h4' : 'M1 6V1h5 M10 1h5v5 M1 10v5h5 M10 15h5v-5'}/>
+        </svg>
+      </button>
+      {#if lines}
+        <button aria-pressed={autoY} title="Scale Y to visible traces. Wheel zooms X, Shift + wheel zooms Y, right-drag pans. Alt + wheel scrolls the page." onclick={toggleScale}>Auto Y</button>
+      {/if}
+    </div>
+  {/if}
 {#if surface}
   <div class="plot-canvas" style={height ? `height:${height}` : ''}><Surface3D {spec} /></div>
 {:else}
   <div bind:this={el} class="plot-canvas" class:guide={linkedCursor} style={height ? `height:${height}` : ''}></div>
 {/if}
+</div>
 
 <style>
+  .figure-frame { width:100%; height:100%; min-width:0; min-height:0; position:relative }
+  .figure-frame.focused { position:fixed; inset:0; z-index:9999; background:var(--bg-base); padding:10px; box-sizing:border-box }
+  .figure-tools { position:absolute; top:2px; left:3px; z-index:4; display:flex; gap:3px }
+  .figure-tools button { display:flex; align-items:center; border:1px solid var(--border); border-radius:4px;
+    background:var(--bg-panel); color:var(--text-secondary); height:22px; padding:0 5px; font-size:11px; cursor:pointer }
+  .figure-tools button:hover, .figure-tools button[aria-pressed=true] { border-color:var(--accent); color:var(--accent-text) }
+  .focused .figure-tools { top:12px; left:13px }
+
   .guide { position: relative; }
   .guide::after {
     content: '';

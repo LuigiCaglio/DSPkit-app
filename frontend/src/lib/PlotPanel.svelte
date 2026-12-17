@@ -1,6 +1,31 @@
 <script>
   import { reportFile } from './report.js'
   let reportRoot
+  let mainPane, overviewPane
+  let splitPercent = $state(50)
+  let panelWidth = $state(0)
+  function fitPlots() {
+    mainPane?.fit()
+    overviewPane?.fit()
+    splitPercent = 50
+    gridCellH = null
+    reportRoot.scrollTop = 0
+  }
+  function focusKey(e) {
+    if (!reportRoot || e.repeat || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]')) return
+    const focused = reportRoot.querySelector('.figure-frame.focused .expand')
+    if (e.key === 'Escape' && focused) { focused.click(); focused.focus({preventScroll:true}); return }
+    if (e.key.toLowerCase() !== 'f' || e.target.closest('input,textarea,select,[contenteditable]')) return
+    const button = focused ?? reportRoot.querySelector('.figure-frame:hover .expand') ??
+      reportRoot.querySelector('.figure-frame:focus-within .expand') ?? reportRoot.querySelector('.expand')
+    if (button) { e.preventDefault(); button.click() }
+  }
+  function setSplit(value) { splitPercent = Math.max(30,Math.min(70,value)) }
+  function adjustSplit(e) {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+    const rect = e.currentTarget.parentElement.getBoundingClientRect()
+    setSplit((e.clientX-rect.left)*100/rect.width)
+  }
   let reporting = $state(false)
   let reportError = $state('')
   async function saveReport() {
@@ -281,7 +306,7 @@
   let showKde  = $state(true)
 
   // Shared row height for the small-multiples grid; every cell binds to it.
-  let gridCellH = $state(270)
+  let gridCellH = $state(null)
 
   // Which half of the cross-correlation lag axis to show.
   let lagSide = $state('both')
@@ -1041,13 +1066,33 @@
   let gridCsvSupported = $derived(csvTabs.has(activeTab) && !!grid?.some(c => c.data))
 </script>
 
-<div class="plot-wrap" class:linked={linkActive} class:comparing={canSplit && splitView} bind:this={reportRoot}>
+<svelte:window onkeydown={focusKey} />
+{#snippet divider()}
+  <div class="divider" role="slider" aria-orientation="horizontal" aria-label="Resize plot columns"
+    tabindex="0" aria-valuenow={Math.round(splitPercent)} aria-valuemin="30" aria-valuemax="70"
+    title="Drag to resize columns. Double-click to reset."
+    onpointerdown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+    onpointermove={adjustSplit} ondblclick={() => splitPercent = 50}
+    onkeydown={e => {
+      if (e.key === 'Home') splitPercent = 50
+      else if (e.key === 'End') splitPercent = 70
+      else if (e.key === 'ArrowLeft') setSplit(splitPercent-3)
+      else if (e.key === 'ArrowRight') setSplit(splitPercent+3)
+      else return
+      e.preventDefault()
+    }}></div>
+{/snippet}
+<div class="plot-wrap" bind:clientWidth={panelWidth} class:narrow={panelWidth < 640}
+  style:--split={splitPercent + '%'} class:linked={linkActive} class:comparing={canSplit && splitView} bind:this={reportRoot}>
   {#if reportError}<div role="alert" class="ov-fail">{reportError}</div>{/if}
 
   {#if csvError}<div role="alert" class="ov-fail">{csvError}</div>{/if}
   <!-- toolbar -->
   {#if plotData}
     <div class="plot-toolbar">
+      {#if overview || single || overlay || grid}
+        <button class="btn-ghost fit-plots" title="Fit panels to the available space without resetting zoom" onclick={fitPlots}>Fit</button>
+      {/if}
       <!-- Provenance first: what is plotted has been through this. -->
       {#if bypass}
         <span class="prov-chip on">Bypassed</span>
@@ -1349,39 +1394,35 @@
 
   <!-- ── overview: the composed first look ── -->
   {:else if overview}
-    <div class="stack-scroll">
+    <div class="overview-fit">
       {#if loading}
         <div class="plot-overlay"><div class="spinner"></div><div class="plot-overlay-text">Computing…</div>{#if onStop}<button class="stop-btn" onclick={onStop} title="Force-stop: restarts the computing engine. Every computation in progress, in every tab, is dropped; the open record reloads by itself.">Stop</button>{/if}</div>
       {/if}
 
-      <section class="ov-block">
-        {#if overviewSpecs.ts}
-          <ResizablePane id="ov-ts" initial={300} label="Resize time series panel">
-            {#snippet children()}<PlotCanvas {uirev} spec={overviewSpecs.ts} height="100%"
-                                              onRelayout={onOverviewTsRelayout} />{/snippet}
-          </ResizablePane>
-        {:else}
-          <div class="ov-fail">Time series unavailable: {overviewSpecs.tsError}</div>
+      {#if overviewSpecs.ts}
+        <ResizablePane bind:this={overviewPane} id="ov-ts" fill label="Resize time series panel">
+          {#snippet children()}<PlotCanvas {uirev} spec={overviewSpecs.ts} onRelayout={onOverviewTsRelayout} />{/snippet}
+        </ResizablePane>
+      {:else}
+        <div class="ov-fail">Time series unavailable: {overviewSpecs.tsError}</div>
+      {/if}
+      <div class="plot-columns" class:solo={!overviewSpecs.fdd}>
+        <div class="spectrum">
+          {#if overviewSpecs.psd}
+            <PlotCanvas {uirev} spec={overviewSpecs.psd} />
+          {:else}
+            <div class="ov-fail">PSD unavailable: {overviewSpecs.psdError}</div>
+          {/if}
+        </div>
+        {#if overviewSpecs.fdd}
+          {@render divider()}
+          <div class="spectrum"><PlotCanvas {uirev} spec={overviewSpecs.fdd} /></div>
         {/if}
-      </section>
-
-      <section class="ov-block">
-        {#if overviewSpecs.psd}
-          <ResizablePane id="ov-psd" initial={320} label="Resize PSD panel">
-            {#snippet children()}<PlotCanvas {uirev} spec={overviewSpecs.psd} height="100%" />{/snippet}
-          </ResizablePane>
-        {:else}
-          <div class="ov-fail">PSD unavailable: {overviewSpecs.psdError}</div>
-        {/if}
-      </section>
-
+      </div>
+    </div>
+    <div>
       <section class="ov-block">
         {#if overviewSpecs.fdd}
-          <!-- The singular-value plot carries one curve per channel plus the
-               peak markers, so it needs materially more room than the others. -->
-          <ResizablePane id="ov-fdd" initial={520} label="Resize FDD panel">
-            {#snippet children()}<PlotCanvas {uirev} spec={overviewSpecs.fdd} height="100%" />{/snippet}
-          </ResizablePane>
           <!-- Overview runs FDD on whatever is selected, which the user did not
                choose per-analysis. An excitation channel in the mix moves the
                peaks a long way, so say so rather than let it pass as a result. -->
@@ -1454,7 +1495,7 @@
 
   <!-- ── overlay: one reference against several channels, on one axis ── -->
   {:else if overlay}
-    <ResizablePane id="main-plot" fill initial={420} label="Resize plot">
+    <ResizablePane bind:this={mainPane} id="main-plot" fill initial={420} label="Resize plot">
       {#snippet children()}
         <div class="plot-canvas-wrap">
           {#if loading}
@@ -1487,7 +1528,7 @@
         {#each gridSpecs as cell (cell.name)}
           <!-- Every cell binds the same height, so dragging any one keeps the
                rows aligned instead of leaving a ragged grid. -->
-          <ResizablePane id="grid-cell" initial={270} bind:height={gridCellH}
+          <ResizablePane id="grid-cell" fill initial={270} bind:height={gridCellH}
                          label="Resize grid rows">
             {#snippet children()}
               <div class="plot-grid-cell">
@@ -1507,7 +1548,7 @@
   <!-- ── single result ── -->
   {:else}
     <!-- Fills the available space until dragged, then holds the height you set. -->
-    <ResizablePane id="main-plot" fill initial={420} label="Resize plot">
+    <ResizablePane bind:this={mainPane} id="main-plot" fill initial={420} label="Resize plot">
       {#snippet children()}
         <div class="plot-canvas-wrap">
           {#if loading}
@@ -1545,8 +1586,9 @@
             {#if normalizeSignals} Spectra use unnormalized amplitudes.{/if}
           {/if}
         </div>
-        <div class="spectra-grid" class:updating={spectraPending}>
-          {#each linkedPlots as spec}
+        <div class="spectra-grid plot-columns" class:updating={spectraPending}>
+          {#each linkedPlots as spec, idx}
+            {#if idx === 1}{@render divider()}{/if}
             <div class="spectrum">
               <PlotCanvas {spec} uirev={spectra.interval} height="100%" />
             </div>
@@ -1982,18 +2024,32 @@
 </div>
 
 <style>
-  .linked > :global(.pane-outer.filling) { min-height:260px; }
-  .linked-spectra { flex:none; border-top:1px solid var(--border); background:var(--bg-panel) }
+  .plot-wrap > :global(.pane-outer.filling) { min-height:180px }
+  .overview-fit { display:flex; flex-direction:column; flex:1 0 385px; position:relative }
+  .overview-fit > :global(.pane-outer.filling) { min-height:185px }
+  .linked-spectra { display:flex; flex-direction:column; flex:1 0 0; min-height:210px;
+    border-top:1px solid var(--border); background:var(--bg-panel) }
+  .plot-columns { flex:1 0 0; display:grid; min-height:180px;
+    grid-template-columns: minmax(0,calc(var(--split) - 4px)) 8px minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) }
+  .plot-columns.solo { grid-template-columns:minmax(0,1fr) }
+  .spectrum { min-height:0; min-width:0; position:relative }
+  .divider { touch-action:none; cursor:ew-resize; background:var(--border); position:relative }
+  .divider::after { content:''; position:absolute; inset:42% 3px; background:var(--text-muted) }
+  .divider:hover, .divider:focus-visible { background:var(--accent) }
+  .narrow .divider { display:none }
+  .narrow .plot-columns:not(.solo) { grid-template-columns:1fr; grid-template-rows:repeat(2,minmax(185px,1fr)); min-height:370px }
+  .narrow .linked-spectra { min-height:415px }
+  .narrow .overview-fit { flex-basis:570px }
+  .plot-wrap:has(:global(.figure-frame.focused)) { overflow:hidden }
+  .plot-wrap > :global(.pane-outer:not(.filling)) { min-height:auto }
   .interval { padding:7px 12px; font-size:12px; color:var(--text-secondary) }
   .interval strong { color:var(--accent-text); margin-right:12px }
   .interval [role=alert] { color:var(--warning) }
   .spectra-grid.updating { visibility:hidden; }
-  .spectra-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:1px }
-  .spectrum { min-width:0; height:270px }
-
   .comparing > :global(.pane-outer),
   .comparing > :global(.pane-outer) > :global(.pane) {
-    min-height: 420px;
+    min-height: 300px;
   }
 
   /* ── explorer ─────────────────────────────────────────────────────────── */
@@ -2002,7 +2058,7 @@
   /* The tab row can wrap. Keep the Explorer axes large enough to draw
      and let the existing plot scroller handle shorter workspaces. */
   .xp-wrap { display: flex; flex-direction: column; flex: 1 0 auto; position: relative; }
-  .xp-plot { flex: 1 0 360px; min-height: 360px; }
+  .xp-plot { flex: 1 0 230px; min-height: 230px; }
   .xp-bar {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     padding: 4px 8px; font-size: 11px; color: var(--text-muted);
@@ -2027,7 +2083,7 @@
      trap the wheel inside the inner one. */
   .stack-scroll {
     position: relative;
-    flex: 0 0 auto;
+    display:flex; flex-direction:column; min-height:0; flex:1;
     padding: 4px 2px 12px;
   }
   .ov-block {
@@ -2078,9 +2134,12 @@
     margin-bottom: 3px;
   }
 
+  .plot-grid:has(:global(.pane-outer:not(.filling))) { flex:none; grid-auto-rows:auto }
   .plot-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+    flex:1;
+    grid-auto-rows:minmax(200px,1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(330px,100%), 1fr));
     gap: 10px;
   }
   .prov-chip {
