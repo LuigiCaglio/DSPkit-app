@@ -433,19 +433,21 @@ def decimate_xy(
     per_channel = max(_MIN_POINTS_PER_CHANNEL, max_points // max(1, len(chosen)))
     edges = _decimate_indices(n, min(max_points, per_channel))
 
-    keep = set()
+    # Bins from linspace differ by at most one sample. Batch bins of each
+    # width to preserve first-extremum tie breaking without a loop per bin.
+    widths = np.diff(edges)
+    groups = [(w, edges[:-1][widths == w]) for w in np.unique(widths) if w > 0]
+    indices = []
     for y in chosen:
         a = np.asarray(y)
-        for b in range(len(edges) - 1):
-            s, e = int(edges[b]), int(edges[b + 1])
-            if e <= s:
-                continue
-            seg = a[s:e]
-            # nanargmin/max would raise on an all-NaN bin; plain argmin on NaN
-            # returns 0, which still yields a point inside the bin.
-            keep.add(s + int(np.argmin(seg)))
-            keep.add(s + int(np.argmax(seg)))
-    idx = np.fromiter(sorted(keep), dtype=np.int64)
+        for width, starts in groups:
+            windows = np.lib.stride_tricks.sliding_window_view(a, int(width))
+            batch = max(1, 262144 // int(width))
+            for offset in range(0, len(starts), batch):
+                pos = starts[offset:offset + batch]
+                bins = windows[pos]
+                indices.extend((pos + bins.argmin(axis=1), pos + bins.argmax(axis=1)))
+    idx = np.unique(np.concatenate(indices)) if indices else np.empty(0, dtype=np.int64)
     return x[idx], [np.asarray(y)[idx] for y in ys], True
 
 
@@ -1337,14 +1339,20 @@ def apply_preprocessing(
 
 
 # Preprocessed channels, kept so that switching tabs or channels does not
-# re-run the filters. Keyed on id(parsed), which changes when the session is
+# re-run the filters. Keyed on _record_key(parsed), which changes when the session is
 # re-parsed, plus every preprocessing parameter. Bounded by memory, oldest out.
 _PP_CACHE: dict = {}
 _PP_CACHE_BYTES = 768 * 2**20
 
 
+def _record_key(parsed):
+    # Object addresses can be reused after a recording is evicted. Hold a
+    # distinct token per parse without retaining its entire raw data array.
+    return parsed.setdefault("_cache_token", object())
+
+
 def _pp_key(parsed, time_col, signal_col, fs_manual, pp):
-    return (id(parsed), time_col, signal_col, fs_manual,
+    return (_record_key(parsed), time_col, signal_col, fs_manual,
             tuple(sorted(vars(pp).items())))
 
 
@@ -1354,6 +1362,7 @@ def get_preprocessed(
     signal_col: int,
     fs_manual: Optional[float],
     pp: PreprocParams,
+    *, borrow=False,
 ) -> tuple[np.ndarray, float, np.ndarray]:
     """Column extraction + preprocessing in one call. Returns (x, fs, times).
 
@@ -1374,6 +1383,8 @@ def get_preprocessed(
             while total > _PP_CACHE_BYTES and len(_PP_CACHE) > 1:
                 old = _PP_CACHE.pop(next(iter(_PP_CACHE)))
                 total -= old[0].nbytes + old[2].nbytes
+    if borrow:
+        return hit  # Internal read-only consumers only.
     x, fs, times = hit
     return x.copy(), fs, times.copy()
 
@@ -1393,7 +1404,7 @@ def get_cube(parsed, session_id, time_col, cols, fs_manual, pp,
              window="hann", nperseg=None, noverlap=None):
     """Return (cube on `cols` in that order, fs, labels). Density scaling."""
     cols = [int(c) for c in cols]
-    params = (id(parsed), time_col, fs_manual, tuple(sorted(vars(pp).items())),
+    params = (_record_key(parsed), time_col, fs_manual, tuple(sorted(vars(pp).items())),
               window, nperseg, noverlap)
     if session_id:
         with _STATE_LOCK:
@@ -1907,9 +1918,6 @@ def signal_timeseries(
         if t_raw is None:
             t_raw = np.arange(len(x0)) / fs_raw
 
-        # Process first column to get processed time axis
-        x0_proc, fs_proc, t_proc = apply_preprocessing(x0.copy(), fs_raw, t_raw.copy(), pp)
-
         trimmed = pp.win_start is not None or pp.win_end is not None
         # Steps that change the values, as opposed to the trim, which only
         # selects them. The ghost "original" trace is only worth sending when
@@ -1920,6 +1928,11 @@ def signal_timeseries(
         ]) or bool(pp.calculus_order)
         preprocessed = trimmed or changes_values
         want_raw = bool(include_raw) and changes_values
+        process = preprocessed or pp.analysis_start is not None or pp.analysis_end is not None
+        if process:
+            x0_proc, fs_proc, t_proc = get_preprocessed(parsed, time_col, cols[0], fs, pp, borrow=True)
+        else:
+            x0_proc, fs_proc, t_proc = x0, fs_raw, t_raw
 
         # The original is "before filtering", not "before trimming": cut to the
         # same span as the processed record. Sent whole, it stretched the time
@@ -1932,12 +1945,17 @@ def signal_timeseries(
         t_raw_c = t_raw[keep]
 
         raw_series, proc_series, names = [], [], []
-        for col in cols:
-            x_raw = extract_col(parsed, col)
-            x_proc, _, _ = apply_preprocessing(x_raw.copy(), fs_raw, t_raw.copy(), pp)
+        for i, col in enumerate(cols):
+            if i == 0:
+                x_proc = x0_proc
+            elif process:
+                x_proc, _, _ = get_preprocessed(parsed, time_col, col, fs, pp, borrow=True)
+            else:
+                x_proc = extract_col(parsed, col)
             names.append(parsed["column_names"][col])
             proc_series.append(x_proc)
-            raw_series.append(x_raw[keep])
+            if want_raw:
+                raw_series.append(extract_col(parsed, col)[keep])
 
         n_total = len(t_proc)
 
@@ -1985,7 +2003,9 @@ def signal_timeseries(
                  "signal_proc": to_list(proc_d[i])}
                 for i in range(len(cols))
             ]
-        return result
+        # Arrays were already converted by to_list. Avoid walking every sample
+        # again in FastAPI's generic JSON encoder.
+        return SafeJSONResponse(result)
     except HTTPException:
         raise
     except (ValueError, TypeError, ImportError, AttributeError, KeyError) as e:
@@ -2062,8 +2082,8 @@ def spectral_fft(
         # (KW51: 247,742 samples) was ~2 s for six channels.
         if scaling not in ("amplitude", "rms"):
             raise ValueError(f"{scaling!r} is not an FFT scaling; use 'amplitude' or 'rms'.")
-        # id(parsed) changes when the session is re-parsed with a new layout.
-        key = (session_id, id(parsed), orientation, header_row, tuple(cols),
+        # _record_key(parsed) changes when the session is re-parsed with a new layout.
+        key = (session_id, _record_key(parsed), orientation, header_row, tuple(cols),
                time_col, fs, window, scaling,
                tuple(sorted(vars(pp).items()))) if session_id else None
         with _STATE_LOCK:
@@ -2241,7 +2261,7 @@ def spectral_autocorrelation(
         parsed = resolve_parsed(file, session_id, orientation, header_row)
         # Kept per session like the FFT: a zoom only changes the window, and
         # each ACF is a 2N-point transform pair (~0.5 s per channel on KW51).
-        key = (session_id, id(parsed), orientation, header_row, tuple(cols),
+        key = (session_id, _record_key(parsed), orientation, header_row, tuple(cols),
                time_col, fs, normalize, max_lag,
                tuple(sorted(vars(pp).items()))) if session_id else None
         with _STATE_LOCK:

@@ -989,10 +989,11 @@
     download(`${activeTab}_vs_all.csv`, headers, rows)
   }
 
-  let csvSupported = $derived(!!single && csvFor(activeTab, single) !== null)
-  let gridCsvSupported = $derived(
-    !!grid && grid.some(c => c.data && csvFor(activeTab, c.data) !== null)
-  )
+  // Checking toolbar availability must never materialize every CSV row.
+  const csvTabs = new Set(['timeseries','fft','psd','autocorrelation','cross_correlation',
+    'csd','coherence','filter','peaks','indicators','fdd'])
+  let csvSupported = $derived(!!single && csvTabs.has(activeTab))
+  let gridCsvSupported = $derived(csvTabs.has(activeTab) && !!grid?.some(c => c.data))
 </script>
 
 <div class="plot-wrap" class:linked={linkActive} class:comparing={canSplit && splitView} bind:this={reportRoot}>
