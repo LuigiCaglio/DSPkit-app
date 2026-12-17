@@ -82,8 +82,8 @@
 
 {#if transform === 'stft' || transform === 'fsst'}
   <div class="field">
-    <label>Window</label>
-    <select bind:value={window_}>
+    <label for="explorercontrols-window_">Window</label>
+    <select id="explorercontrols-window_" bind:value={window_}>
       <option value="hann">Hann</option>
       <option value="hamming">Hamming</option>
       <option value="blackman">Blackman</option>
@@ -91,18 +91,18 @@
     </select>
   </div>
   <div class="field">
-    <label>nperseg</label>
-    <input type="number" bind:value={nperseg} min="16" step="16" style="width:90px" />
+    <label for="explorercontrols-nperseg">nperseg</label>
+    <input id="explorercontrols-nperseg" type="number" bind:value={nperseg} min="16" step="16" style="width:90px" />
   </div>
   <div class="field">
-    <label>noverlap (blank = ¾)</label>
-    <input type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:90px" />
+    <label for="explorercontrols-noverlap">noverlap (blank = ¾)</label>
+    <input id="explorercontrols-noverlap" type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:90px" />
   </div>
 
   {#if transform === 'fsst'}
     <div class="field">
-      <label>Noise gate (× peak)</label>
-      <input type="number" bind:value={threshold} min="0" max="1" step="0.001"
+      <label for="explorercontrols-threshold">Noise gate (× peak)</label>
+      <input id="explorercontrols-threshold" type="number" bind:value={threshold} min="0" max="1" step="0.001"
              style="width:90px" />
     </div>
     <div class="status" style="font-size:11px;color:var(--text-muted)">
@@ -114,30 +114,30 @@
 
 {:else if transform === 'cwt'}
   <div class="field">
-    <label>f min (Hz)</label>
-    <input type="number" bind:value={fMin} min="0" step="0.1" style="width:90px" />
+    <label for="explorercontrols-fMin">f min (Hz)</label>
+    <input id="explorercontrols-fMin" type="number" bind:value={fMin} min="0" step="0.1" style="width:90px" />
   </div>
   <div class="field">
-    <label>f max (blank = Nyquist)</label>
-    <input type="number" bind:value={fMax} min="0" placeholder="auto" style="width:90px" />
+    <label for="explorercontrols-fMax">f max (blank = Nyquist)</label>
+    <input id="explorercontrols-fMax" type="number" bind:value={fMax} min="0" placeholder="auto" style="width:90px" />
   </div>
   <div class="field">
-    <label>n freqs</label>
-    <input type="number" bind:value={nFreqs} min="8" step="1" style="width:90px" />
+    <label for="explorercontrols-nFreqs">n freqs</label>
+    <input id="explorercontrols-nFreqs" type="number" bind:value={nFreqs} min="8" step="1" style="width:90px" />
   </div>
   <div class="field">
-    <label>Morlet w</label>
-    <input type="number" bind:value={w} min="1" step="0.5" style="width:90px" />
+    <label for="explorercontrols-w">Morlet w</label>
+    <input id="explorercontrols-w" type="number" bind:value={w} min="1" step="0.5" style="width:90px" />
   </div>
 
 {:else if transform === 'spwvd'}
   <div class="field">
-    <label>Lag samples (blank = auto)</label>
-    <input type="number" bind:value={lagSamples} min="0" placeholder="auto" style="width:90px" />
+    <label for="explorercontrols-lagSamples">Lag samples (blank = auto)</label>
+    <input id="explorercontrols-lagSamples" type="number" bind:value={lagSamples} min="0" placeholder="auto" style="width:90px" />
   </div>
   <div class="field">
-    <label>Time samples (blank = auto)</label>
-    <input type="number" bind:value={timeSamples} min="0" placeholder="auto" style="width:90px" />
+    <label for="explorercontrols-timeSamples">Time samples (blank = auto)</label>
+    <input id="explorercontrols-timeSamples" type="number" bind:value={timeSamples} min="0" placeholder="auto" style="width:90px" />
   </div>
 {/if}
 

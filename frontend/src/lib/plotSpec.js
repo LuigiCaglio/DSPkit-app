@@ -286,7 +286,7 @@ export function svColors(T, n) {
 export function buildPlot(tab, d, opts) {
   const {
     T,
-    colors = T.series,
+    colors: palette = T.series,
     normalize = false,
     yLog = false,
     psd = {},
@@ -306,6 +306,13 @@ export function buildPlot(tab, d, opts) {
     showKde = true,          // distributions: draw the smooth density
   } = opts
 
+  let colors = palette
+  if (opts.styles?.size && Array.isArray(d?.signals)) {
+    colors = d.signals.map((sig,i) => opts.styles.get(sig.name)?.color || palette[i % palette.length])
+    d = { ...d, signals:d.signals.map(sig => ({
+      ...sig, name:opts.styles.get(sig.name)?.label || sig.name,
+    })) }
+  }
   const L = baseLayout(T, cell)
   // A log axis is only meaningful for a strictly positive quantity. Plotly
   // silently DROPS every non-positive sample on a log axis, so applying it to a
@@ -1314,7 +1321,8 @@ export function buildPhasePlot(tab, d, opts) {
   if (tab === 'fft') {
     const traces = d.signals.map((sig, i) => ({
       x: d.freqs, y: sig.phase, type: 'scatter', mode: 'lines',
-      name: sig.name, line: { color: colors[i % colors.length] },
+      name: opts.styles?.get(sig.name)?.label || sig.name,
+      line: { color: opts.styles?.get(sig.name)?.color || colors[i % colors.length] },
     }))
     return { traces, layout: merge(L, {
       xaxis: { ...L.xaxis, title: 'Frequency [Hz]' },

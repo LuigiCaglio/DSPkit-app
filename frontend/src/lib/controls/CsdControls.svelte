@@ -54,18 +54,18 @@
   <div class="status" style="max-width:230px">With one channel selected this is the power spectral density (X = Y).</div>
 {/if}
 <div class="field">
-  <label>Window</label>
-  <select bind:value={window_}>
+  <label for="csdcontrols-window_">Window</label>
+  <select id="csdcontrols-window_" bind:value={window_}>
     <option>hann</option><option>hamming</option><option>blackman</option><option>flattop</option><option>boxcar</option>
   </select>
 </div>
 <div class="field">
-  <label>nperseg</label>
-  <input type="number" bind:value={nperseg} min="16" step="1" />
+  <label for="csdcontrols-nperseg">nperseg</label>
+  <input id="csdcontrols-nperseg" type="number" bind:value={nperseg} min="16" step="1" />
 </div>
 <div class="field">
-  <label>noverlap (blank=auto)</label>
-  <input type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:80px" />
+  <label for="csdcontrols-noverlap">noverlap (blank=auto)</label>
+  <input id="csdcontrols-noverlap" type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:80px" />
 </div>
 <button class="btn btn-primary" onclick={run} disabled={loading}>
   {loading ? 'Running…' : 'Run CSD'}

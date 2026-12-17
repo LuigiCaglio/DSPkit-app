@@ -24,16 +24,16 @@
 
 <div class="status" style="color:var(--warning)">⚠ HHT runs EMD first — slow for signals > 5000 samples.</div>
 <div class="field">
-  <label>Max IMFs (blank=all)</label>
-  <input type="number" bind:value={maxImfs} min="1" placeholder="all" style="width:80px" />
+  <label for="hhtcontrols-maxImfs">Max IMFs (blank=all)</label>
+  <input id="hhtcontrols-maxImfs" type="number" bind:value={maxImfs} min="1" placeholder="all" style="width:80px" />
 </div>
 <div class="field">
-  <label>Max sifting iterations</label>
-  <input type="number" bind:value={maxSifting} min="1" step="1" style="width:80px" />
+  <label for="hhtcontrols-maxSifting">Max sifting iterations</label>
+  <input id="hhtcontrols-maxSifting" type="number" bind:value={maxSifting} min="1" step="1" style="width:80px" />
 </div>
 <div class="field">
-  <label>Marginal spectrum bins</label>
-  <input type="number" bind:value={nBins} min="64" step="64" style="width:80px" />
+  <label for="hhtcontrols-nBins">Marginal spectrum bins</label>
+  <input id="hhtcontrols-nBins" type="number" bind:value={nBins} min="64" step="64" style="width:80px" />
 </div>
 <button class="btn btn-primary" onclick={run} disabled={loading}>
   {loading ? 'Running…' : 'Run HHT'}

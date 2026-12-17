@@ -54,18 +54,18 @@
   <div class="status" style="max-width:230px">With one channel selected coherence is 1 everywhere (X = Y). Select a second channel to compare.</div>
 {/if}
 <div class="field">
-  <label>Window</label>
-  <select bind:value={window_}>
+  <label for="coherencecontrols-window_">Window</label>
+  <select id="coherencecontrols-window_" bind:value={window_}>
     <option>hann</option><option>hamming</option><option>blackman</option><option>flattop</option><option>boxcar</option>
   </select>
 </div>
 <div class="field">
-  <label>nperseg</label>
-  <input type="number" bind:value={nperseg} min="16" step="1" />
+  <label for="coherencecontrols-nperseg">nperseg</label>
+  <input id="coherencecontrols-nperseg" type="number" bind:value={nperseg} min="16" step="1" />
 </div>
 <div class="field">
-  <label>noverlap (blank=auto)</label>
-  <input type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:80px" />
+  <label for="coherencecontrols-noverlap">noverlap (blank=auto)</label>
+  <input id="coherencecontrols-noverlap" type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:80px" />
 </div>
 <button class="btn btn-primary" onclick={run} disabled={loading}>
   {loading ? 'Running…' : 'Run Coherence'}

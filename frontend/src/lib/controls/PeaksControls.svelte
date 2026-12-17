@@ -40,35 +40,35 @@
 </script>
 
 <div class="field">
-  <label>Spectrum</label>
-  <select bind:value={spectrum_type}>
+  <label for="peakscontrols-spectrum_type">Spectrum</label>
+  <select id="peakscontrols-spectrum_type" bind:value={spectrum_type}>
     <option value="fft">FFT</option>
     <option value="psd">PSD</option>
   </select>
 </div>
 <div class="field">
-  <label>Window</label>
-  <select bind:value={window_}>
+  <label for="peakscontrols-window_">Window</label>
+  <select id="peakscontrols-window_" bind:value={window_}>
     <option>hann</option><option>hamming</option><option>blackman</option><option>flattop</option><option>boxcar</option>
   </select>
 </div>
 {#if spectrum_type === 'psd'}
   <div class="field">
-    <label>nperseg</label>
-    <input type="number" bind:value={nperseg} min="16" step="1" />
+    <label for="peakscontrols-nperseg">nperseg</label>
+    <input id="peakscontrols-nperseg" type="number" bind:value={nperseg} min="16" step="1" />
   </div>
 {/if}
 <div class="field">
-  <label>Prominence (blank=auto)</label>
-  <input type="number" bind:value={prominence} min="0" step="0.01" placeholder="auto" style="width:80px" />
+  <label for="peakscontrols-prominence">Prominence (blank=auto)</label>
+  <input id="peakscontrols-prominence" type="number" bind:value={prominence} min="0" step="0.01" placeholder="auto" style="width:80px" />
 </div>
 <div class="field">
-  <label>Min distance (Hz)</label>
-  <input type="number" bind:value={distance_hz} min="0" step="0.1" placeholder="auto" style="width:80px" />
+  <label for="peakscontrols-distance_hz">Min distance (Hz)</label>
+  <input id="peakscontrols-distance_hz" type="number" bind:value={distance_hz} min="0" step="0.1" placeholder="auto" style="width:80px" />
 </div>
 <div class="field">
-  <label>Max peaks</label>
-  <input type="number" bind:value={max_peaks} min="1" step="1" placeholder="all" style="width:80px" />
+  <label for="peakscontrols-max_peaks">Max peaks</label>
+  <input id="peakscontrols-max_peaks" type="number" bind:value={max_peaks} min="1" step="1" placeholder="all" style="width:80px" />
 </div>
 <button class="btn btn-primary" onclick={run} disabled={loading}>
   {loading ? 'Running…' : 'Detect Peaks'}

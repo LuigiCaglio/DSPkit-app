@@ -232,7 +232,11 @@
   let hasParsed   = $derived(session !== null)
   let nSignals    = $derived(session ? session.column_names.length - (timeCol >= 0 ? 1 : 0) : 0)
   let effectiveFs = $derived(session?.fs ?? fsManual)
-  let columnNames = $derived(session?.column_names ?? [])
+  import { channels, ordered } from './lib/channels.js'
+  let rows = $state([])
+  let annotations = $state([])
+  let styles = $derived(new Map(rows.map(row => [session?.column_names[row.i], row])))
+  let columnNames = $derived((session?.column_names ?? []).map(name => styles.get(name)?.label || name))
 
   // "Dual" now means two channels are actually *selected*, not merely present —
   // a pairwise analysis needs two things to pair.
@@ -508,6 +512,7 @@
     const nonTime = names.map((_, i) => i).filter(i => i !== tCol)
     // A different record's units are not this record's; start blank rather than
     // carry the last file's over.
+    rows = channels(names,tCol,[])
     channelUnits = {}
     signalCols   = nonTime
     focusChannel = nonTime[0] ?? 0
@@ -523,16 +528,23 @@
   // wrong for the next — restoring them globally would be worse than not
   // restoring them at all.
 
+  let unsaved = $state(false)
+  function recordingState(chain) {
+    return { ...currentSettings(chain), rows, annotations }
+  }
   const saveState = debounce((sid, blob) => {
+    const body = JSON.stringify(blob)
     fetch(`/api/session/${sid}/state`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(blob),
-    }).catch(() => { /* a lost save costs a re-setup, not data */ })
+      keepalive: body.length < 15000, body,
+    }).then(response => {
+      if (session?.session_id === sid) unsaved = !response.ok
+    }).catch(() => { if (session?.session_id === sid) unsaved = true })
   }, 700)
 
   function restoreControls(saved) {
-    signalCols   = saved.signalCols
+    signalCols   = ordered(rows, saved.signalCols)
     channelUnits = saved.units ?? {}
     focusChannel = saved.focusChannel
     pairX        = saved.pairX
@@ -557,7 +569,7 @@
 
   $effect(() => {
     if (!session || restoring) return
-    saveState(session.session_id, currentSettings(configured))
+    saveState(session.session_id, recordingState(configured))
   })
 
   /**
@@ -576,6 +588,7 @@
     fileView = false
     splitView = false
     saveState.flush()
+    unsaved = false
     importNotice = ''
     restoring = true
     session     = data
@@ -593,7 +606,10 @@
     rateSource = rate.source
     restored = saved !== null
 
+    annotations = Array.isArray(data.ui?.annotations) ? data.ui.annotations.filter(a =>
+      typeof a?.text === 'string' && typeof a.context === 'string') : []
     if (saved) {
+      rows = channels(data.column_names,data.time_col,data.ui?.rows)
       restoreControls(saved)
     } else {
       applySessionDefaults(data.column_names, data.time_col)
@@ -1277,6 +1293,7 @@
     loading = false
   }
 </script>
+<svelte:window onpagehide={() => saveState.flush()} />
 
 <div class="topbar">
   <span class="brand">
@@ -1390,7 +1407,12 @@ settings were restored from the last time this file was open.">
           {/if}
         </div>
 
-        <ChannelSelect
+        {#if unsaved}
+          <div role="alert">Recording changes could not be saved.
+            <button class="btn-ghost" onclick={() => saveState.flush(session.session_id, recordingState(configured))}>Retry</button>
+          </div>
+        {/if}
+        <ChannelSelect bind:rows onapply={rerunActive}
           columnNames={session.column_names}
           {timeCol}
           bind:selected={signalCols}
@@ -1605,7 +1627,7 @@ settings were restored from the last time this file was open.">
             </div>
           </div>
         {:else}
-          <PlotPanel
+          <PlotPanel {styles} bind:annotations
             {splitView} {linkedSpectra} {bypass}
             snapshot={() => settingsSnapshot(session, currentSettings(), effectiveFs, preprocSummary)}
             {activeTab} {plotData} {loading} {plotError}

@@ -28,18 +28,18 @@
 </script>
 
 <div class="field">
-  <label>Window</label>
-  <select bind:value={window_}>
+  <label for="stftcontrols-window_">Window</label>
+  <select id="stftcontrols-window_" bind:value={window_}>
     <option>hann</option><option>hamming</option><option>blackman</option><option>flattop</option><option>boxcar</option>
   </select>
 </div>
 <div class="field">
-  <label>nperseg</label>
-  <input type="number" bind:value={nperseg} min="16" step="1" />
+  <label for="stftcontrols-nperseg">nperseg</label>
+  <input id="stftcontrols-nperseg" type="number" bind:value={nperseg} min="16" step="1" />
 </div>
 <div class="field">
-  <label>noverlap (blank=75%)</label>
-  <input type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:80px" />
+  <label for="stftcontrols-noverlap">noverlap (blank=75%)</label>
+  <input id="stftcontrols-noverlap" type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:80px" />
 </div>
 <button class="btn btn-primary" onclick={run} disabled={loading}>
   {loading ? 'Running…' : 'Run STFT'}

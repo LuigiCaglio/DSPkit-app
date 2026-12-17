@@ -25,8 +25,8 @@
 </script>
 
 <div class="field">
-  <label>Window length (s, blank = record / 100)</label>
-  <input type="number" bind:value={segment_duration} min="0.01" step="0.1" placeholder="auto" style="width:80px" />
+  <label for="indicatorscontrols-segment_duration">Window length (s, blank = record / 100)</label>
+  <input id="indicatorscontrols-segment_duration" type="number" bind:value={segment_duration} min="0.01" step="0.1" placeholder="auto" style="width:80px" />
 </div>
 <div class="field">
   <label><input type="checkbox" bind:checked={excess} /> Excess kurtosis (Gaussian = 0, else 3)</label>

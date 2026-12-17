@@ -29,6 +29,7 @@ export async function reportFile(root, snapshot, measurement, note, view) {
   add('p','Preprocessing: ' + (snapshot.preprocessingSteps.join(' / ') || 'Off'))
   add('h2','Displayed results')
   add('p',view + ' Charts show the current view and may be thinned. Use CSV for numerical data.')
+  for (const entry of snapshot.annotations ?? []) add('p',entry.context + ' - ' + entry.text)
   if (measurement) add('p',measurement + (note ? '\n' + note : ''))
   for (const table of root.querySelectorAll('table')) {
     if (table.offsetWidth) add('pre',table.innerText)

@@ -74,8 +74,8 @@
 </script>
 
 <div class="field">
-  <label>Method</label>
-  <select bind:value={method}>
+  <label for="psdcontrols-method">Method</label>
+  <select id="psdcontrols-method" bind:value={method}>
     <option value="welch">Welch (averaged)</option>
     <option value="ar">AR model (Burg)</option>
   </select>
@@ -83,22 +83,22 @@
 
 {#if method === 'welch'}
   <div class="field">
-    <label>Window</label>
-    <select bind:value={window_}>
+    <label for="psdcontrols-window_">Window</label>
+    <select id="psdcontrols-window_" bind:value={window_}>
       <option>hann</option><option>hamming</option><option>blackman</option><option>flattop</option><option>boxcar</option>
     </select>
   </div>
   <div class="field">
-    <label>nperseg</label>
-    <input type="number" bind:value={nperseg} min="16" step="1" />
+    <label for="psdcontrols-nperseg">nperseg</label>
+    <input id="psdcontrols-nperseg" type="number" bind:value={nperseg} min="16" step="1" />
   </div>
   <div class="field">
-    <label>noverlap (blank=auto)</label>
-    <input type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:80px" />
+    <label for="psdcontrols-noverlap">noverlap (blank=auto)</label>
+    <input id="psdcontrols-noverlap" type="number" bind:value={noverlap} min="0" placeholder="auto" style="width:80px" />
   </div>
   <div class="field">
-    <label>Scaling</label>
-    <select bind:value={scaling}>
+    <label for="psdcontrols-scaling">Scaling</label>
+    <select id="psdcontrols-scaling" bind:value={scaling}>
       <option value="density">Density</option>
       <option value="spectrum">Spectrum</option>
     </select>
@@ -112,21 +112,21 @@
   {/if}
 {:else}
   <div class="field">
-    <label>Order (0 = choose)</label>
-    <input type="number" bind:value={arOrder} min="0" step="1" style="width:90px" />
+    <label for="psdcontrols-arOrder">Order (0 = choose)</label>
+    <input id="psdcontrols-arOrder" type="number" bind:value={arOrder} min="0" step="1" style="width:90px" />
   </div>
   {#if !arOrder}
     <div class="field">
-      <label>Criterion</label>
-      <select bind:value={arCriterion}>
+      <label for="psdcontrols-arCriterion">Criterion</label>
+      <select id="psdcontrols-arCriterion" bind:value={arCriterion}>
         <option value="aic">AIC</option>
         <option value="bic">BIC (lower orders)</option>
       </select>
     </div>
   {/if}
   <div class="field">
-    <label>Estimator</label>
-    <select bind:value={arMethod}>
+    <label for="psdcontrols-arMethod">Estimator</label>
+    <select id="psdcontrols-arMethod" bind:value={arMethod}>
       <option value="burg">Burg</option>
       <option value="yule_walker">Yule-Walker</option>
     </select>

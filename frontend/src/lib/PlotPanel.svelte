@@ -8,6 +8,8 @@
     reportError = ''
     try {
       const settings = snapshot()
+      settings.annotations = annotations
+      settings.channels = Array.from(styles ?? [])
       if (linkActive && spectra) settings.linkedSpectra = {
         seconds:xRange ?? null, window:'hann', nperseg:spectra.nperseg, scaling:'density', fftScaling:'amplitude'
       }
@@ -32,6 +34,7 @@
   import { withUnit, psdUnit, csdUnit, squared, product } from './units.js'
 
   let {
+    styles, annotations = $bindable([]),
     activeTab, plotData, loading, plotError, snapshot, splitView = false, linkedSpectra, bypass,
     preprocSummary = [], filterBand = null, filterResponse = null,
     setFilterFromRange = null, clearFilter = null,
@@ -588,6 +591,7 @@
 
   /** Options shared by every chart on screen. */
   let baseOpts = $derived({
+    styles,
     T,
     colors: T.series,
     normalize: normalizeSignals,
@@ -669,6 +673,17 @@
   let measuring = $state(false)
   let markers = $state([])
   let note = $state('')
+  let notebook
+  let observation = $state('')
+  function remember(points = []) {
+    const text = points.length ? [measureText(points,activeTab), note.trim()].filter(Boolean).join(' - ') : observation.trim()
+    if (!text) return
+    const capture = snapshot()
+    const context = [new Date().toLocaleString(), activeTab, String(capture.preprocessingSteps || 'raw'), normalizeSignals ? 'normalized' : ''].filter(Boolean).join(' / ')
+    annotations = [{ text, context, points:$state.snapshot(points), preprocessing:capture.settings.preproc }, ...annotations]
+    if (points.length) note = ''
+    else observation = ''
+  }
   let canSplit = $derived(activeTab === 'timeseries' && !!shownSingle?.times_raw &&
     shownSingle.signals.some(s => s.signal_raw != null))
   let canMeasure = $derived(!!single && ['timeseries','fft','psd'].includes(activeTab))
@@ -1019,6 +1034,28 @@
           title="Drag across the waveform to analyse that interval. Reset zoom for the full record."
           onclick={() => linked = !linked}>Link FFT + PSD</button>
       {/if}
+      <button class="btn-ghost" title="Saved observations and measurements for this recording"
+        onclick={() => { observation = ''; notebook.showModal() }}>Notes ({annotations.length})</button>
+      <dialog class="record-editor" bind:this={notebook}>
+        <h3>Recording notes</h3>
+        <textarea aria-label="Observation" maxlength="1200" placeholder="Add an observation" bind:value={observation}></textarea>
+        <footer>
+          <button class="btn-ghost" onclick={() => notebook.close()}>Close</button>
+          <button class="btn" disabled={!observation.trim()} onclick={() => remember()}>Save observation</button>
+        </footer>
+        {#each annotations as entry, index}
+          <article>
+            <small>{entry.context}</small>
+            <p>{entry.text}</p>
+            {#if entry.preprocessing}
+              <details><summary>Saved preprocessing</summary>{JSON.stringify(entry.preprocessing)}</details>
+            {/if}
+            <button class="btn-ghost" onclick={() => {
+              if (confirm('Delete this saved note?')) annotations = annotations.filter((_,i) => i !== index)
+            }}>Delete</button>
+          </article>
+        {/each}
+      </dialog>
       <button class="btn-ghost" onclick={saveReport} disabled={loading || reporting || viewFetching || spectraPending}
         title="Save displayed 2D plots and current settings as a printable HTML report">
         {reporting ? 'Saving...' : 'Report'}
@@ -1034,6 +1071,7 @@
           <span class="measurement">{markers.length ? measureText(markers,activeTab) : 'Click two displayed points'}</span>
           {#if markers.length}
             <input aria-label="Measurement note" placeholder="Add a note" maxlength="160" bind:value={note} />
+            <button class="btn-ghost" onclick={() => remember(markers)}>Save measurement</button>
             <button class="btn-ghost" onclick={() => { markers = []; note = '' }}>Clear</button>
           {/if}
         {/if}

@@ -26,20 +26,20 @@
 </script>
 
 <div class="field">
-  <label>f min (Hz)</label>
-  <input type="number" bind:value={fMin} min="0.001" step="0.1" />
+  <label for="cwtcontrols-fMin">f min (Hz)</label>
+  <input id="cwtcontrols-fMin" type="number" bind:value={fMin} min="0.001" step="0.1" />
 </div>
 <div class="field">
-  <label>f max (Hz, blank=fs/4)</label>
-  <input type="number" bind:value={fMax} min="0.01" placeholder="fs/4" style="width:90px" />
+  <label for="cwtcontrols-fMax">f max (Hz, blank=fs/4)</label>
+  <input id="cwtcontrols-fMax" type="number" bind:value={fMax} min="0.01" placeholder="fs/4" style="width:90px" />
 </div>
 <div class="field">
-  <label>n freqs</label>
-  <input type="number" bind:value={nFreqs} min="5" max="500" step="1" />
+  <label for="cwtcontrols-nFreqs">n freqs</label>
+  <input id="cwtcontrols-nFreqs" type="number" bind:value={nFreqs} min="5" max="500" step="1" />
 </div>
 <div class="field">
-  <label>Morlet w</label>
-  <input type="number" bind:value={w} min="1" step="0.5" style="width:70px" />
+  <label for="cwtcontrols-w">Morlet w</label>
+  <input id="cwtcontrols-w" type="number" bind:value={w} min="1" step="0.5" style="width:70px" />
 </div>
 <button class="btn btn-primary" onclick={run} disabled={loading}>
   {loading ? 'Running…' : 'Run CWT'}

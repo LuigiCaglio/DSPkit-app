@@ -3,7 +3,9 @@
   // single-channel picker, pair pickers, FDD — reads this selection.
   import { UNIT_PRESETS, normalizeUnit } from './units.js'
 
+  import { channels, ordered } from './channels.js'
   let {
+    rows = $bindable([]), onapply,
     columnNames = [],
     timeCol = -1,
     selected = $bindable([]),
@@ -40,9 +42,24 @@
     firstSelected !== null && !!normalizeUnit(units[firstSelected]) && selected.length > 1
   )
 
-  let available = $derived(
-    columnNames.map((name, i) => ({ name, i })).filter(c => c.i !== timeCol)
-  )
+  let editor
+  let draft = $state([])
+  let group = $state('')
+  let groups = $derived([...new Set(rows.map(r => r.group).filter(Boolean))])
+  let available = $derived(rows.filter(r => !groups.includes(group) || r.group === group)
+    .map(r => ({...r, name:r.label || columnNames[r.i]})))
+  let invalid = $derived(new Set(draft.map(c => c.label.trim() || columnNames[c.i])).size < draft.length || draft.some(c => /[<>]/.test(c.label)))
+  function move(index, delta) {
+    const [row] = draft.splice(index, 1)
+    draft.splice(index + delta, 0, row)
+  }
+  function apply() {
+    rows = channels(columnNames, timeCol, draft)
+    selected = ordered(rows, selected)
+    group = ''
+    editor.close()
+    onapply()
+  }
   // Search only earns its space once scanning the list stops being instant.
   let searchable = $derived(available.length > 8)
   let shown = $derived(
@@ -54,12 +71,12 @@
   function toggle(i) {
     selected = selected.includes(i)
       ? selected.filter(s => s !== i)
-      : [...selected, i].sort((a, b) => a - b)
+      : ordered(rows, [...selected, i])
   }
   // "All" respects an active filter, so it reads as "all of what I'm looking at".
   function selectAll() {
     const merged = new Set([...selected, ...shown.map(c => c.i)])
-    selected = [...merged].sort((a, b) => a - b)
+    selected = ordered(rows, merged)
   }
   function selectNone() {
     const drop = new Set(shown.map(c => c.i))
@@ -80,6 +97,7 @@
   <div class="chan-actions">
     <button class="btn-ghost chan-action" onclick={selectAll}>All</button>
     <button class="btn-ghost chan-action" onclick={selectNone}>None</button>
+    <button class="btn-ghost chan-action" onclick={() => { draft = $state.snapshot(rows); editor.showModal() }}>Manage</button>
     <button class="btn-ghost chan-action units-toggle" class:on={showUnits}
             onclick={() => showUnits = !showUnits}
             title="Declare the physical unit of each channel">
@@ -87,6 +105,33 @@
     </button>
   </div>
 
+  {#if groups.length}
+    <select aria-label="Filter by group" bind:value={group}>
+      <option value="">All groups</option>
+      {#each groups as g}<option value={g}>{g}</option>{/each}
+    </select>
+  {/if}
+  <dialog class="record-editor" bind:this={editor}>
+    <h3>Manage channels</h3>
+    <p>Display names and colours stay with this recording. Source columns are unchanged.</p>
+    {#each draft as row, index (row.i)}
+      <div class="channel-row">
+        <span title={columnNames[row.i]}>{columnNames[row.i]}</span>
+        <input aria-label="Display name" maxlength="64" placeholder="Display name" bind:value={row.label} />
+        <input aria-label="Group" maxlength="40" placeholder="Group" bind:value={row.group} />
+        <input aria-label="Colour" type="color" value={row.color || '#4488cc'} oninput={e => row.color = e.currentTarget.value} />
+        <button class="btn-ghost" disabled={!row.color} onclick={() => row.color = ''}>Auto</button>
+        <button class="btn-ghost" aria-label="Move up" disabled={!index} onclick={() => move(index,-1)}>&uarr;</button>
+        <button class="btn-ghost" aria-label="Move down" disabled={index === draft.length-1} onclick={() => move(index,1)}>&darr;</button>
+      </div>
+    {/each}
+    {#if invalid}<p>Choose distinct names without angle brackets.</p>{/if}
+    <footer>
+      <button class="btn-ghost" onclick={() => draft = channels(columnNames,timeCol,[])}>Reset</button>
+      <button class="btn-ghost" onclick={() => editor.close()}>Cancel</button>
+      <button class="btn" disabled={invalid} onclick={apply}>Apply channels</button>
+    </footer>
+  </dialog>
   <datalist id="unit-presets">
     {#each UNIT_PRESETS as u}<option value={u}></option>{/each}
   </datalist>
@@ -95,6 +140,7 @@
     {#each shown as c (c.i)}
       <label class="chan-item" class:on={selected.includes(c.i)}>
         <input type="checkbox" checked={selected.includes(c.i)} onchange={() => toggle(c.i)} />
+        {#if c.color}<span style:background={c.color} class="swatch"></span>{/if}
         <span class="chan-name" title={c.name}>{c.name}</span>
         {#if showUnits}
           <input
@@ -141,7 +187,7 @@
   .chan-count { font-size: 11px; color: var(--text-muted); }
   .chan-search { width: 100%; font-size: 12px; margin-bottom: 6px; }
   .chan-actions { display: flex; gap: 6px; margin-bottom: 6px; }
-  .chan-action { font-size: 11px; padding: 2px 8px; }
+  .chan-action { font-size: 11px; padding: 2px 5px; }
   .chan-list {
     max-height: 190px; overflow-y: auto;
     border: 1px solid var(--border); border-radius: var(--radius-sm);
@@ -174,4 +220,8 @@
     font-size: 11px; color: var(--text-muted); padding: 6px 2px;
   }
   .chan-warn { color: var(--warning); }
+  .channel-row { display:grid; grid-template-columns: minmax(70px,1fr) 1.5fr 1fr 32px auto auto auto; gap:6px; align-items:center; margin:6px 0 }
+  .channel-row span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .channel-row input, select { width:100%; min-width:0 }
+  .swatch { width:9px; height:9px; border-radius:50% }
 </style>

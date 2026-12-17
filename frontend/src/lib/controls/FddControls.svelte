@@ -51,30 +51,30 @@
 </script>
 
 <div class="field">
-  <label>Window</label>
-  <select bind:value={window_}>
+  <label for="fddcontrols-window_">Window</label>
+  <select id="fddcontrols-window_" bind:value={window_}>
     <option>hann</option><option>hamming</option><option>blackman</option><option>flattop</option><option>boxcar</option>
   </select>
 </div>
 <div class="field">
-  <label>nperseg</label>
-  <input type="number" bind:value={nperseg} min="16" step="1" />
+  <label for="fddcontrols-nperseg">nperseg</label>
+  <input id="fddcontrols-nperseg" type="number" bind:value={nperseg} min="16" step="1" />
 </div>
 <div class="field">
-  <label>Min prominence (dB)</label>
-  <input type="number" bind:value={prominence} min="0" step="0.5" placeholder="6 (default)" style="width:80px" />
+  <label for="fddcontrols-prominence">Min prominence (dB)</label>
+  <input id="fddcontrols-prominence" type="number" bind:value={prominence} min="0" step="0.5" placeholder="6 (default)" style="width:80px" />
 </div>
 <div class="field">
-  <label>Min SV1/SV2 (dB)</label>
-  <input type="number" bind:value={min_dominance_db} min="0" step="0.5" style="width:80px" />
+  <label for="fddcontrols-min_dominance_db">Min SV1/SV2 (dB)</label>
+  <input id="fddcontrols-min_dominance_db" type="number" bind:value={min_dominance_db} min="0" step="0.5" style="width:80px" />
 </div>
 <div class="field">
-  <label>Min distance (Hz)</label>
-  <input type="number" bind:value={distance_hz} min="0" step="0.1" placeholder="auto" style="width:80px" />
+  <label for="fddcontrols-distance_hz">Min distance (Hz)</label>
+  <input id="fddcontrols-distance_hz" type="number" bind:value={distance_hz} min="0" step="0.1" placeholder="auto" style="width:80px" />
 </div>
 <div class="field">
-  <label>Max peaks</label>
-  <input type="number" bind:value={max_peaks} min="1" step="1" placeholder="all" style="width:80px" />
+  <label for="fddcontrols-max_peaks">Max peaks</label>
+  <input id="fddcontrols-max_peaks" type="number" bind:value={max_peaks} min="1" step="1" placeholder="all" style="width:80px" />
 </div>
 <div class="field">
   <label>Freq range (Hz)</label>
@@ -85,12 +85,12 @@
   </div>
 </div>
 <div class="field">
-  <label>MAC threshold</label>
-  <input type="number" bind:value={mac_threshold} min="0" max="1" step="0.05" style="width:60px" />
+  <label for="fddcontrols-mac_threshold">MAC threshold</label>
+  <input id="fddcontrols-mac_threshold" type="number" bind:value={mac_threshold} min="0" max="1" step="0.05" style="width:60px" />
 </div>
 <div class="field">
-  <label>EFDD crossings</label>
-  <input type="number" bind:value={n_crossings} min="2" step="1" style="width:60px" />
+  <label for="fddcontrols-n_crossings">EFDD crossings</label>
+  <input id="fddcontrols-n_crossings" type="number" bind:value={n_crossings} min="2" step="1" style="width:60px" />
 </div>
 <button class="btn btn-primary" onclick={run} disabled={loading || !dualSignal}>
   {loading ? 'Running…' : 'Run FDD'}

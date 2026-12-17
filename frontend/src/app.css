@@ -902,3 +902,24 @@ hr { border: none; border-top: 1px solid var(--border); margin: 6px 0; }
 
 .settings-export { padding: 8px 12px 0; }
 .settings-export button { width: 100%; }
+
+/* Compact controls and recording tools */
+:is(.plot-toolbar, .chan-actions, .controls) :is(.btn-ghost, .seg-btn) {
+  min-height: 26px; font-size: 12px; line-height: 1.25; border-radius: 5px;
+}
+:is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+button:disabled { opacity: .55; cursor: default }
+.help-dot { cursor: help; font-weight: 600 }
+.record-editor {
+  width: min(660px, 94vw); max-height: 80vh; padding: 20px; box-sizing: border-box;
+  background: var(--bg-panel); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 10px; font-size: 13px; white-space: normal; text-align: left;
+}
+.record-editor::backdrop { background: rgb(0 0 0 / 48%) }
+.record-editor h3 { margin: 0 0 12px; font-size: 16px }
+.record-editor footer { display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0 }
+.record-editor textarea { width: 100%; min-height: 74px; padding: 8px; font: inherit; color: inherit; background: var(--bg-base) }
+.record-editor article { padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere }
+.record-editor details { margin-bottom: 8px; color: var(--text-secondary) }

@@ -39,8 +39,8 @@
 </script>
 
 <div class="field">
-  <label>Filter type</label>
-  <select bind:value={filterType}>
+  <label for="filtercontrols-filterType">Filter type</label>
+  <select id="filtercontrols-filterType" bind:value={filterType}>
     <option value="lowpass">Low-pass</option>
     <option value="highpass">High-pass</option>
     <option value="bandpass">Band-pass</option>
@@ -51,30 +51,30 @@
 
 {#if NEEDS_CUTOFF.has(filterType)}
   <div class="field">
-    <label>Cutoff (Hz)</label>
-    <input type="number" bind:value={cutoff} min="0.01" step="1" />
+    <label for="filtercontrols-cutoff">Cutoff (Hz)</label>
+    <input id="filtercontrols-cutoff" type="number" bind:value={cutoff} min="0.01" step="1" />
   </div>
 {/if}
 {#if NEEDS_LOWHIGH.has(filterType)}
   <div class="field">
-    <label>Low (Hz)</label>
-    <input type="number" bind:value={low} min="0.01" step="1" />
+    <label for="filtercontrols-low">Low (Hz)</label>
+    <input id="filtercontrols-low" type="number" bind:value={low} min="0.01" step="1" />
   </div>
   <div class="field">
-    <label>High (Hz)</label>
-    <input type="number" bind:value={high} min="0.01" step="1" />
+    <label for="filtercontrols-high">High (Hz)</label>
+    <input id="filtercontrols-high" type="number" bind:value={high} min="0.01" step="1" />
   </div>
 {/if}
 {#if NEEDS_FREQ.has(filterType)}
   <div class="field">
-    <label>Notch freq (Hz)</label>
-    <input type="number" bind:value={freq} min="0.01" step="1" />
+    <label for="filtercontrols-freq">Notch freq (Hz)</label>
+    <input id="filtercontrols-freq" type="number" bind:value={freq} min="0.01" step="1" />
   </div>
 {/if}
 
 <div class="field">
-  <label>Order</label>
-  <input type="number" bind:value={order} min="1" max="16" step="1" style="width:60px" />
+  <label for="filtercontrols-order">Order</label>
+  <input id="filtercontrols-order" type="number" bind:value={order} min="1" max="16" step="1" style="width:60px" />
 </div>
 <div class="checkbox-row">
   <input type="checkbox" id="zero-phase" bind:checked={zeroPhase} />

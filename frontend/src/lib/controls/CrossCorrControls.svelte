@@ -56,8 +56,8 @@
   <label for="norm-ccf" style="margin:0">Normalize</label>
 </div>
 <div class="field">
-  <label>Max lag (s, blank=full)</label>
-  <input type="number" bind:value={maxLag} min="0" step="0.01" placeholder="full" style="width:90px" />
+  <label for="crosscorrcontrols-maxLag">Max lag (s, blank=full)</label>
+  <input id="crosscorrcontrols-maxLag" type="number" bind:value={maxLag} min="0" step="0.01" placeholder="full" style="width:90px" />
 </div>
 <button class="btn btn-primary" onclick={run} disabled={loading}>
   {loading ? 'Running…' : 'Run Cross-correlation'}

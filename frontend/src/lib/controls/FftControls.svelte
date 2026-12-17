@@ -21,14 +21,14 @@
 </script>
 
 <div class="field">
-  <label>Window</label>
-  <select bind:value={window_}>
+  <label for="fftcontrols-window_">Window</label>
+  <select id="fftcontrols-window_" bind:value={window_}>
     <option>hann</option><option>hamming</option><option>blackman</option><option>flattop</option><option>boxcar</option>
   </select>
 </div>
 <div class="field">
-  <label>Scaling</label>
-  <select bind:value={scaling}>
+  <label for="fftcontrols-scaling">Scaling</label>
+  <select id="fftcontrols-scaling" bind:value={scaling}>
     <option value="amplitude">Amplitude</option>
     <option value="rms">RMS</option>
   </select>
