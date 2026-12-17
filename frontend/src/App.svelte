@@ -1,4 +1,5 @@
 <script>
+  import AnalysisNav from './lib/AnalysisNav.svelte'
   import { historyOf, record, step } from './lib/history.js'
   import { readSettings } from './lib/settingsImport.js'
   let settingsInput = $state(null)
@@ -1530,16 +1531,7 @@ settings were restored from the last time this file was open.">
   <!-- ── main ── -->
   <div class="main">
     {#if hasParsed}
-      <!-- Category tabs (horizontal bar) -->
-      <div class="category-bar">
-        {#each CATEGORIES as cat}
-          <button
-            class="cat-btn"
-            class:active={activeCategory === cat.id}
-            onclick={() => selectCategory(cat.id)}
-          >{cat.label}</button>
-        {/each}
-      </div>
+      <AnalysisNav categories={CATEGORIES} active={activeCategory} select={selectCategory} />
 
       <!-- Sub-tabs for selected category -->
       {#if currentCategory && currentCategory.tabs.length > 1}
