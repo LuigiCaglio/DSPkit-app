@@ -78,6 +78,9 @@ def test_linked_spectra(base, r):
     r.check(abs(odd[-1]-3) < 1e-8, "odd final bin has a negative-frequency partner")
     even = spectrum("fft", 321, 64, window="boxcar", scaling="rms")["signals"][0]["amplitude"]
     r.check(abs(even[0]-4) < 1e-8 and abs(even[-1]-3) < 1e-8, "DC and Nyquist RMS")
+    st, peaks = post(base, "/api/peaks/detect?analysis_start=9&analysis_end=9.5",
+                     dict(fields, signal_col=1, window="boxcar"))
+    r.check(st == 200 and peaks["spectrum"] == odd, "Peaks and FFT use the same odd-bin scaling")
     # Filtering must precede selection. Compare to the exact full-record output.
     _, wave = post(base, "/api/signal/timeseries?lp_cutoff=16", fields)
     filtered = wave["signals"][0]["signal_proc"][96:160]

@@ -71,6 +71,30 @@ for the value at a point, and save the view with its PNG button.*
 Per-channel physical units carry onto every axis. Sessions resume where you left
 them. Any result exports to CSV.
 
+## Explore a transient
+
+1. Open **Inspect > Time series** and turn on **Link FFT + PSD**.
+2. Drag horizontally across the waveform. The two spectra below use the
+   visible interval. **Reset zoom** returns to the entire processed waveform.
+3. Adjust a filter under **Signal > Preprocessing**. **Bypass** skips the
+   whole chain, including trim and resampling. **Resume** restores it.
+   **Undo** and **Redo** step through the last 50 preprocessing edits in
+   this session. Opening a recording or importing settings starts a new history.
+4. **Overlay** keeps the original and processed signals on one plot.
+   **Compare** stacks them on a shared time axis with separate vertical scales.
+
+The selection is local to the linked plots. Use **Trim to range** to restrict
+the input to other analyses. Linked FFT and Welch PSD use all processed
+samples within the visible time bounds, including both endpoints. Filtering
+runs before selection. Display thinning and waveform normalization do not
+change the values used for these spectra.
+
+Both spectra use a Hann window. FFT spacing is the processed sample rate
+divided by the selected sample count. Welch uses segments of roughly half
+the selection, capped at 1024 samples, with 50% overlap. Very short selections
+have limited frequency resolution. Check the recording's timing and sample
+rate before interpreting peak frequencies.
+
 ## Getting started
 
 **You need Python 3.10 or newer. Nothing else** — no git, no Node, no

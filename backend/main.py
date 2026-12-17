@@ -1998,25 +1998,24 @@ _FFT_CACHE_SIZE = 4
 _WARNINGS_LOCK = threading.Lock()
 
 
-def _fft_spectra(parsed, cols, time_col, fs, pp, window, scaling):
-    """Amplitude and phase spectra, one FFT per channel.
+def _real_fft(x, fs, window, scaling):
+    """Amplitude and complex bins for all GUI consumers of a real FFT."""
+    n = len(x)
+    win = get_window(window or "boxcar", n) if window != "none" else np.ones(n)
+    spectrum = np.fft.rfft(x * win)
+    amp = np.abs(spectrum) / win.sum()
+    # Only bins with a negative-frequency partner get scaled.
+    amp[1:(n + 1) // 2] *= np.sqrt(2.0) if scaling == "rms" else 2.0
+    return np.fft.rfftfreq(n, d=1.0 / fs), amp, spectrum
 
-    The amplitude is ``dsp.fft_spectrum``'s (window amplitude-corrected, single
-    sided), computed here from the same transform as the phase instead of
-    transforming every channel twice.
-    """
+
+def _fft_spectra(parsed, cols, time_col, fs, pp, window, scaling):
+    """Amplitude and phase spectra, one FFT per channel."""
     names, amps, phases = [], [], []
     freqs = None
     for col in cols:
         x, fs_, _ = get_preprocessed(parsed, time_col, col, fs, pp)
-        n = len(x)
-        win = get_window(window, n)
-        X = np.fft.rfft(x * win)
-        amp = np.abs(X) * (n / win.sum()) / n
-        # Only bins with a negative-frequency partner get scaled.
-        amp[1:(n + 1) // 2] *= np.sqrt(2.0) if scaling == "rms" else 2.0
-        if freqs is None:
-            freqs = np.fft.rfftfreq(n, d=1.0 / fs_)
+        freqs, amp, X = _real_fft(x, fs_, window, scaling)
         names.append(parsed["column_names"][col])
         amps.append(amp)
         phases.append(np.angle(X, deg=True))
@@ -2991,7 +2990,7 @@ def peaks_detect(
         if spectrum_type == "psd":
             freqs, spectrum = dsp.psd(x, fs_, window=window, nperseg=nperseg, scaling="density")
         else:
-            freqs, spectrum = dsp.fft_spectrum(x, fs_, window=window, scaling=scaling)
+            freqs, spectrum, _ = _real_fft(x, fs_, window, scaling)
 
         from dspkit.peaks import find_peaks as _find_peaks, peak_bandwidth as _peak_bw
         # Default: no prominence filter, limit to top 20 by prominence ranking
@@ -3037,7 +3036,7 @@ def peaks_harmonics(
     try:
         parsed = resolve_parsed(file, session_id, orientation, header_row)
         x, fs_, t = get_preprocessed(parsed, time_col, signal_col, fs, pp)
-        freqs, spectrum = dsp.fft_spectrum(x, fs_, window=window, scaling=scaling)
+        freqs, spectrum, _ = _real_fft(x, fs_, window, scaling)
         from dspkit.peaks import find_harmonics as _find_harmonics
         harm_freqs, harm_vals, orders = _find_harmonics(
             freqs, spectrum, fundamental, n_harmonics=n_harmonics,
