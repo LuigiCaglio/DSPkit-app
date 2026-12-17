@@ -2,6 +2,27 @@
 
 Reviewed 5e051b2. Source inspection and 212 passing Node tests. The findings below are code paths to reproduce in the UI. FastAPI was unavailable, so the API and live interface were not tested.
 
+## Follow-up verification
+
+The original findings below describe the earlier build. The follow-up ran the Python API and Edge locally. The API passed 340 checks, including 38 synthetic signal checks in `tests/api/test_science.py`. The frontend passed 228 tests.
+
+Resampling previously stretched timestamps to fit both endpoints. The output grid now starts at the input origin and advances by the reciprocal of the requested rate. An input endpoint between output samples is omitted. Tests cover alias suppression, filtering, spectral power and leakage, correlation lag, coherence, transfer estimates, time-frequency ridges, modal decomposition, damping and calculus operators. They exercise selected signals and parameter combinations. In particular, gain checks in the centre of a recording do not establish accuracy near padded boundaries.
+
+### Local performance
+
+Median warm Python timeseries request including JSON decoding, in milliseconds. Each case used six measured requests after one warm-up. The overview used a 2,000-point budget. Zoom moved a two-second window over a fourth-order 40 Hz low-pass result. Browser rendering and file import are outside these timings.
+
+| Samples x channels | Overview before | Overview after | Zoom before | Zoom after |
+| --- | ---: | ---: | ---: | ---: |
+| 65,536 x 4 | 46.4 | 29.8 | 35.4 | 30.9 |
+| 131,072 x 12 | 211.3 | 141.8 | 111.2 | 20.8 |
+
+Run `tests/api/bench_explore.py` with a dedicated local test server URL. It creates synthetic recordings on that server.
+
+### Recording tools
+
+Use **Channels > Manage** to set display names, colours, order and groups. Filtering the list by group limits the scope of All and None. Original column names remain available for data export. **Measure > Save measurement** stores the displayed values. **Notes** also accepts observations and includes saved entries in HTML reports. Notes and channel preferences belong to the saved session. Removing that session removes its notes. Importing settings leaves them in place.
+
 ## Keep the immediate overview
 
 Seeing a waveform beside its PSD makes it easy to relate a transient to a broad spectrum. Keep the automatic overview, the FDD input warning, segment advice and the restored-settings indicator. These help people evaluate a result while looking at it. Keep local processing and per-file preferences.
