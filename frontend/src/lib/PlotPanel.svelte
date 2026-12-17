@@ -1907,8 +1907,10 @@
   /* ── explorer ─────────────────────────────────────────────────────────── */
   /* One tall figure rather than a stack of panes: the panels only mean
      anything next to each other, so they resize together. */
-  .xp-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; position: relative; }
-  .xp-plot { flex: 1 1 auto; min-height: 0; }
+  /* The tab row can wrap. Keep the Explorer axes large enough to draw
+     and let the existing plot scroller handle shorter workspaces. */
+  .xp-wrap { display: flex; flex-direction: column; flex: 1 0 auto; position: relative; }
+  .xp-plot { flex: 1 0 360px; min-height: 360px; }
   .xp-bar {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     padding: 4px 8px; font-size: 11px; color: var(--text-muted);

@@ -62,7 +62,7 @@
   {#each visible as cat (cat.id)}
     <button class="cat-btn" class:active={active === cat.id}
       aria-current={active === cat.id ? 'page' : undefined}
-      onclick={() => { open = false; select(cat.id) }}>{cat.label}</button>
+      onclick={() => { open = false; select(cat.id) }}>{descriptions[cat.id]?.[0] ?? cat.label}</button>
   {/each}
   <button class="cat-btn more" bind:this={trigger} aria-expanded={open}
     aria-controls="more-analyses" onclick={() => open = !open}>
