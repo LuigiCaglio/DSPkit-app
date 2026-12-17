@@ -18,7 +18,35 @@
    * a number is typed — and unticking it then changes nothing either.
    */
   const toggled = (value) => { if (value !== null && value !== undefined && value !== '') touched() }
+  let tip = $state(null)
+  function showTip(button, id) {
+    const rect = button.getBoundingClientRect()
+    tip = {
+      id,
+      left: Math.max(8, Math.min(rect.right + 8, window.innerWidth - 248)),
+      top: Math.max(8, Math.min(rect.top - 8, window.innerHeight - 130))
+    }
+  }
+  function hideTip() { tip = null }
+
+  $effect(() => {
+    if (!tip) return
+    window.addEventListener('scroll', hideTip, true)
+    return () => window.removeEventListener('scroll', hideTip, true)
+  })
 </script>
+
+<svelte:window onresize={hideTip} onkeydown={e => { if (e.key === 'Escape') hideTip() }} />
+
+{#snippet help(id, label, description)}
+  <button type="button" class="help-dot" aria-label={'Help for ' + label}
+    aria-describedby={'tip-' + id}
+    onmouseenter={e => showTip(e.currentTarget, id)} onmouseleave={hideTip}
+    onfocus={e => showTip(e.currentTarget, id)} onblur={hideTip}
+    onclick={e => showTip(e.currentTarget, id)}>?</button>
+  <span role="tooltip" id={'tip-' + id} hidden={tip?.id !== id}
+    style:left={tip?.left + 'px'} style:top={tip?.top + 'px'}>{description}</span>
+{/snippet}
 
 <hr />
 <div style="padding: 0 12px">
@@ -40,6 +68,7 @@
       <div class="checkbox-row" style="margin-bottom:5px">
         <input type="checkbox" id="win-en" bind:checked={preproc.windowEnabled} onchange={touched} />
         <label for="win-en" style="margin:0;font-size:12px;color:var(--text-secondary)">Trim to range</label>
+        {@render help('win', 'Trim to range', 'Keep only the selected time or sample range for analysis. The original file stays intact.')}
         {#if preproc.windowEnabled}
           <select bind:value={preproc.winUnit} onchange={touched} style="margin-left:auto;min-width:80px;font-size:11px;padding:3px 5px">
             <option value="samples">samples</option>
@@ -56,12 +85,43 @@
       {/if}
     </div>
 
+    <!-- Resample -->
+    <div>
+      <div class="checkbox-row" style="margin-bottom:5px">
+        <!-- Ticking only reveals the field: with no rate typed there is nothing
+             to resample to, so nothing re-runs until one is. -->
+        <input type="checkbox" id="rs-en" bind:checked={preproc.resampleEnabled}
+               onchange={() => toggled(preproc.targetFs)} />
+        <label for="rs-en" style="margin:0;font-size:12px;color:var(--text-secondary)">Resample</label>
+        {@render help('rs', 'Resample', 'Change the sample rate after all other steps. When reducing the rate, a low-pass filter runs first to limit aliasing.')}
+      </div>
+      {#if preproc.resampleEnabled}
+        <div style="display:flex;align-items:center;gap:6px">
+          <input type="number" bind:value={preproc.targetFs} onchange={touched} min="1" step="1"
+                 placeholder={fs ? `now ${+fs.toFixed(1)}` : 'rate'}
+                 style="width:80px;font-size:12px" />
+          <span style="color:var(--text-muted);font-size:11px">Hz</span>
+        </div>
+        {#if !preproc.targetFs}
+          <div class="detect-note">Type the new sample rate and press Enter.</div>
+        {:else if fs && preproc.targetFs < fs}
+          <!-- Same 0.4 x rate as anti_alias_cutoff in the backend. -->
+          <div class="detect-note">
+            Low-passed at {+(0.4 * preproc.targetFs).toFixed(2)} Hz first, so content above
+            the new Nyquist ({+(preproc.targetFs / 2).toFixed(2)} Hz) is removed rather
+            than folded into the band.
+          </div>
+        {/if}
+      {/if}
+    </div>
+
     <!-- Detrend — before the filters, so a DC offset or drift can't make a
          high-pass ring at the edges of the record. -->
     <div>
       <div class="checkbox-row" style="margin-bottom:5px">
         <input type="checkbox" id="dt-en" bind:checked={preproc.detrendEnabled} onchange={() => toggled(preproc.detrendOrder)} />
         <label for="dt-en" style="margin:0;font-size:12px;color:var(--text-secondary)">Detrend</label>
+        {@render help('dt', 'Detrend', 'Remove a constant offset or a slow trend. Choose mean removal for an offset or linear detrending for a steady drift.')}
       </div>
       {#if preproc.detrendEnabled}
         <select bind:value={preproc.detrendOrder} onchange={touched}
@@ -80,6 +140,7 @@
       <div class="checkbox-row" style="margin-bottom:5px">
         <input type="checkbox" id="hp-en" bind:checked={preproc.hpEnabled} onchange={() => toggled(preproc.hpCutoff)} />
         <label for="hp-en" style="margin:0;font-size:12px;color:var(--text-secondary)">High-pass filter</label>
+        {@render help('hp', 'High-pass filter', 'Reduce frequencies below the cutoff, such as slow sensor drift.')}
       </div>
       {#if preproc.hpEnabled}
         <div style="display:flex;align-items:center;gap:6px">
@@ -99,6 +160,7 @@
       <div class="checkbox-row" style="margin-bottom:5px">
         <input type="checkbox" id="lp-en" bind:checked={preproc.lpEnabled} onchange={() => toggled(preproc.lpCutoff)} />
         <label for="lp-en" style="margin:0;font-size:12px;color:var(--text-secondary)">Low-pass filter</label>
+        {@render help('lp', 'Low-pass filter', 'Reduce frequencies above the cutoff to suppress high-frequency noise.')}
       </div>
       {#if preproc.lpEnabled}
         <div style="display:flex;align-items:center;gap:6px">
@@ -118,6 +180,7 @@
       <div class="checkbox-row" style="margin-bottom:5px">
         <input type="checkbox" id="notch-en" bind:checked={preproc.notchEnabled} onchange={() => toggled(preproc.notchFreq)} />
         <label for="notch-en" style="margin:0;font-size:12px;color:var(--text-secondary)">Notch</label>
+        {@render help('notch', 'Notch', 'Reduce a narrow band around one frequency, such as 50 or 60 Hz mains hum. Higher Q makes the band narrower.')}
       </div>
       {#if preproc.notchEnabled}
         <div style="display:flex;align-items:center;gap:6px">
@@ -139,6 +202,7 @@
         <label for="zp-en" style="margin:0;font-size:12px;color:var(--text-secondary)">
           Zero-phase (filtfilt)
         </label>
+        {@render help('zp', 'Zero-phase filtering', 'Filter forward and backward to avoid shifting peaks in time. This doubles the filter order and can affect both ends of the signal.')}
       </div>
       <div style="font-size:10.5px;color:var(--text-muted);line-height:1.4">
         {#if preproc.zeroPhase}
@@ -158,6 +222,7 @@
       <div class="checkbox-row" style="margin-bottom:5px">
         <input type="checkbox" id="cal-en" bind:checked={preproc.calculusEnabled} onchange={() => toggled(preproc.calculusOrder)} />
         <label for="cal-en" style="margin:0;font-size:12px;color:var(--text-secondary)">Integrate / differentiate</label>
+        {@render help('cal', 'Integrate or differentiate', 'Integrate acceleration to get velocity, or differentiate velocity to get acceleration. Integration can amplify drift and differentiation can amplify noise.')}
       </div>
       {#if preproc.calculusEnabled}
         <select bind:value={preproc.calculusOrder} onchange={touched}
@@ -213,34 +278,23 @@
       {/if}
     </div>
 
-    <!-- Resample -->
-    <div>
-      <div class="checkbox-row" style="margin-bottom:5px">
-        <!-- Ticking only reveals the field: with no rate typed there is nothing
-             to resample to, so nothing re-runs until one is. -->
-        <input type="checkbox" id="rs-en" bind:checked={preproc.resampleEnabled}
-               onchange={() => toggled(preproc.targetFs)} />
-        <label for="rs-en" style="margin:0;font-size:12px;color:var(--text-secondary)">Resample</label>
-      </div>
-      {#if preproc.resampleEnabled}
-        <div style="display:flex;align-items:center;gap:6px">
-          <input type="number" bind:value={preproc.targetFs} onchange={touched} min="1" step="1"
-                 placeholder={fs ? `now ${+fs.toFixed(1)}` : 'rate'}
-                 style="width:80px;font-size:12px" />
-          <span style="color:var(--text-muted);font-size:11px">Hz</span>
-        </div>
-        {#if !preproc.targetFs}
-          <div class="detect-note">Type the new sample rate and press Enter.</div>
-        {:else if fs && preproc.targetFs < fs}
-          <!-- Same 0.4 x rate as anti_alias_cutoff in the backend. -->
-          <div class="detect-note">
-            Low-passed at {+(0.4 * preproc.targetFs).toFixed(2)} Hz first, so content above
-            the new Nyquist ({+(preproc.targetFs / 2).toFixed(2)} Hz) is removed rather
-            than folded into the band.
-          </div>
-        {/if}
-      {/if}
-    </div>
-
   </div>
 {/if}
+
+<style>
+  .help-dot { margin-left: auto; flex: 0 0 16px; height: 16px; font-size: 11px; }
+  [role="tooltip"] {
+    position: fixed;
+    z-index: 1000;
+    width: min(240px, calc(100vw - 16px));
+    padding: 9px 11px;
+    background: var(--bg-raised);
+    color: var(--text-primary);
+    border: 1px solid var(--border-light);
+    border-radius: 7px;
+    box-shadow: 0 4px 16px #0003;
+    font-size: 12px;
+    line-height: 1.5;
+    pointer-events: none;
+  }
+</style>
