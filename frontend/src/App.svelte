@@ -1,4 +1,5 @@
 <script>
+  import { settingsSnapshot, downloadSettings } from './lib/settingsExport.js'
   import DataQuality from './lib/DataQuality.svelte'
   import DspkitLogo        from './lib/DspkitLogo.svelte'
   import AboutDialog       from './lib/AboutDialog.svelte'
@@ -466,16 +467,19 @@
     }).catch(() => { /* a lost save costs a re-setup, not data */ })
   }, 700)
 
-  $effect(() => {
-    if (!session || restoring) return
-    const blob = buildState({
+  function currentSettings() {
+    return buildState({
       orientation, headerRow, timeCol, fsManual, rateSource,
       signalCols, focusChannel, pairX, pairY,
       units: channelUnits,
       preproc, activeCategory, activeTab,
       params: exportParams(),
     })
-    saveState(session.session_id, blob)
+  }
+
+  $effect(() => {
+    if (!session || restoring) return
+    saveState(session.session_id, currentSettings())
   })
 
   /**
@@ -1314,6 +1318,13 @@ settings were restored from the last time this file was open.">
 
 
       {#if hasParsed}
+        <div class="settings-export">
+          <button type="button" class="btn-ghost" disabled={restoring}
+            onclick={() => downloadSettings(settingsSnapshot(session, currentSettings(), effectiveFs, preprocSummary))}>
+            Export settings (.json)
+          </button>
+          <div class="detect-note">Current controls and file details only. No samples or results.</div>
+        </div>
         <DataQuality bind:review={reviewQuality} {session} {timeCol} {orientation} {headerRow} {signalCols}
           rate={effectiveFs} source={rateSource} steps={preprocSummary}
           target={preproc.resampleEnabled ? preproc.targetFs : null} />

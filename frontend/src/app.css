@@ -899,3 +899,6 @@ hr { border: none; border-top: 1px solid var(--border); margin: 6px 0; }
   padding: 1px 5px;
   overflow-wrap: anywhere;
 }
+
+.settings-export { padding: 8px 12px 0; }
+.settings-export button { width: 100%; }
