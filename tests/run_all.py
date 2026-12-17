@@ -64,7 +64,7 @@ def run_api_tests():
             return 1
         rc = 0
         for suite in ("test_api.py", "test_persistence.py", "test_detect.py",
-                      "test_fdd_defaults.py"):
+                      "test_fdd_defaults.py", "test_science.py"):
             rc |= subprocess.call([sys.executable, str(API_TESTS / suite), base])
         return rc
     finally:

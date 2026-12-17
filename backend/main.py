@@ -1310,8 +1310,15 @@ def apply_preprocessing(
     if pp.target_fs is not None and abs(pp.target_fs - fs) > 0.01:
         if pp.target_fs < fs:
             x = dsp.lowpass(x, fs, anti_alias_cutoff(pp.target_fs), order=8, zero_phase=True)
-        n_new = round(len(x) * pp.target_fs / fs)
-        t_new = np.linspace(times[0], times[-1], n_new)
+        # A target rate fixes the step. Never stretch the grid to span both
+        # input endpoints or invent a final sample beyond the recording.
+        if len(times) < 2 or not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
+            raise ValueError("Resampling requires increasing timestamps.")
+        span = float(times[-1] - times[0])
+        n_new = int(np.floor(span * pp.target_fs + 1e-9)) + 1
+        if n_new < 2:
+            raise ValueError("The chosen rate gives fewer than two samples.")
+        t_new = times[0] + np.arange(n_new) / pp.target_fs
         x     = np.interp(t_new, times, x)
         times = t_new
         fs    = float(pp.target_fs)
