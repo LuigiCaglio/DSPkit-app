@@ -7,7 +7,11 @@
     reporting = true
     reportError = ''
     try {
-      await reportFile(reportRoot, snapshot(),
+      const settings = snapshot()
+      if (linkActive && spectra) settings.linkedSpectra = {
+        seconds:xRange ?? null, window:'hann', nperseg:spectra.nperseg, scaling:'density', fftScaling:'amplitude'
+      }
+      await reportFile(reportRoot, settings,
         measuring && canMeasure ? measureText(markers,activeTab) : '', note,
         normalizeSignals ? 'Normalized display.' : 'Normalization off.')
     } catch (e) {
@@ -28,7 +32,7 @@
   import { withUnit, psdUnit, csdUnit, squared, product } from './units.js'
 
   let {
-    activeTab, plotData, loading, plotError, snapshot, splitView = false,
+    activeTab, plotData, loading, plotError, snapshot, splitView = false, linkedSpectra, bypass,
     preprocSummary = [], filterBand = null, filterResponse = null,
     setFilterFromRange = null, clearFilter = null,
     units = {},
@@ -607,6 +611,51 @@
   let uirev = $derived(JSON.stringify(
     [dataKey, activeCategory, activeTab, yLogScale, normalizeSignals, units]))
 
+  let linked = $state(false)
+  let linkActive = $derived(linked && activeTab === 'timeseries' && !!single)
+  let spectra = $state.raw(null)
+  let spectraError = $state('')
+  let spectraPending = $state(false)
+  let interval = $derived(linkActive && xRange ? xRange.map(x => Number(x.toPrecision(7))).join(' to ') + ' s' : 'Full processed record')
+
+  $effect(() => {
+    const record = dataKey
+    linked = false
+  })
+
+  $effect(() => {
+    spectra = null
+    spectraError = ''
+    spectraPending = false
+    if (!linkActive || loading || plotError) return
+    const range = xRange ? [...xRange].sort((a,b) => a-b) : null
+    const rate = single.fs_proc
+    const count = range ? Math.min(single.n_proc, Math.ceil((range[1]-range[0])*rate)) : single.n_proc
+    const nperseg = Math.min(1024, Math.max(4, Math.floor(count / 2)))
+    const controller = new AbortController()
+    spectraPending = true
+    const timer = setTimeout(async () => {
+      try {
+        const result = await linkedSpectra(range,nperseg,controller.signal)
+        if (!controller.signal.aborted) spectra = { ...result, nperseg }
+      } catch (e) {
+        if (!controller.signal.aborted) spectraError = e.message
+      } finally {
+        if (!controller.signal.aborted) spectraPending = false
+      }
+    },180)
+    return () => { clearTimeout(timer); controller.abort() }
+  })
+
+  let linkedPlots = $derived.by(() => {
+    if (!spectra || !linkActive) return []
+    const options = { ...baseOpts, normalize:false, yLog:false, psd:{yLog:true}, cell:true }
+    return [
+      buildPlot('fft',spectra.fft,{ ...options, title:'FFT amplitude' }),
+      buildPlot('psd',spectra.psd,{ ...options, title:'Welch PSD' })
+    ]
+  })
+
   let measuring = $state(false)
   let markers = $state([])
   let note = $state('')
@@ -639,7 +688,14 @@
       response: filterResponse,
     })
     const view = pinZoom ? withZoom(spec, xRange) : spec
-    return canMeasure ? inspectionPlot(view, canSplit && splitView, measuring ? markers : []) : view
+    const result = canMeasure ? inspectionPlot(view, canSplit && splitView, measuring ? markers : []) : view
+    if (linkActive && result) {
+      // Horizontal drag zooms the clock only. Keep both amplitude scales intact.
+      result.layout.dragmode = 'zoom'
+      result.layout.yaxis = { ...result.layout.yaxis, fixedrange:true }
+      if (result.layout.yaxis2) result.layout.yaxis2.fixedrange = true
+    }
+    return result
   })
   // The autocorrelation tab can carry a second, linked panel: the spectrum
   // estimated from that autocorrelation.
@@ -929,7 +985,7 @@
   )
 </script>
 
-<div class="plot-wrap" class:comparing={canSplit && splitView} bind:this={reportRoot}>
+<div class="plot-wrap" class:linked={linkActive} class:comparing={canSplit && splitView} bind:this={reportRoot}>
   {#if reportError}<div role="alert" class="ov-fail">{reportError}</div>{/if}
 
   {#if csvError}<div role="alert" class="ov-fail">{csvError}</div>{/if}
@@ -937,7 +993,9 @@
   {#if plotData}
     <div class="plot-toolbar">
       <!-- Provenance first: what is plotted has been through this. -->
-      {#if preprocSummary.length}
+      {#if bypass}
+        <span class="prov-chip on">Bypassed</span>
+      {:else if preprocSummary.length}
         <span class="prov-chip on" title="Applied before every analysis">
           ⚙ {preprocSummary.join(' · ')}
         </span>
@@ -945,7 +1003,12 @@
         <span class="prov-chip">raw data</span>
       {/if}
       <span class="plot-toolbar-sep"></span>
-      <button class="btn-ghost" onclick={saveReport} disabled={loading || reporting || viewFetching}
+      {#if activeTab === 'timeseries'}
+        <button class="seg-btn" class:on={linked} aria-pressed={linked}
+          title="Drag across the waveform to analyse that interval. Reset zoom for the full record."
+          onclick={() => linked = !linked}>Link FFT + PSD</button>
+      {/if}
+      <button class="btn-ghost" onclick={saveReport} disabled={loading || reporting || viewFetching || spectraPending}
         title="Save displayed 2D plots and current settings as a printable HTML report">
         {reporting ? 'Saving...' : 'Report'}
       </button>
@@ -1366,6 +1429,29 @@
       {/snippet}
     </ResizablePane>
 
+
+    {#if linkActive}
+      <section class="linked-spectra" aria-label="Linked spectra">
+        <div class="interval">
+          <strong>{interval}</strong>
+          {#if spectraError}<span role="alert">{spectraError}</span>
+          {:else if spectraPending}Updating spectra...
+          {:else if spectra}
+            Hann &middot; FFT bins {Number(spectra.fft.df.toPrecision(4))} Hz
+            &middot; Welch {spectra.nperseg} samples
+            {#if !xRange} &middot; Drag across the waveform to select a range.{/if}
+            {#if normalizeSignals} Spectra use unnormalized amplitudes.{/if}
+          {/if}
+        </div>
+        <div class="spectra-grid">
+          {#each linkedPlots as spec}
+            <div class="spectrum">
+              <PlotCanvas {spec} uirev={interval} height="100%" />
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
 
     <!-- spectrum from the autocorrelation, sharing the frequency axis -->
     {#if btSpec}
@@ -1794,6 +1880,14 @@
 </div>
 
 <style>
+  .linked > :global(.pane-outer.filling) { min-height:260px; }
+  .linked-spectra { flex:none; border-top:1px solid var(--border); background:var(--bg-panel) }
+  .interval { padding:7px 12px; font-size:12px; color:var(--text-secondary) }
+  .interval strong { color:var(--accent-text); margin-right:12px }
+  .interval [role=alert] { color:var(--warning) }
+  .spectra-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:1px }
+  .spectrum { min-width:0; height:270px }
+
   .comparing > :global(.pane-outer),
   .comparing > :global(.pane-outer) > :global(.pane) {
     min-height: 420px;

@@ -921,6 +921,19 @@
     }
   }
 
+  // Linked plots have their own cancellation scope. Never cancel the waveform
+  // request when another spectral selection supersedes the last one.
+  async function linkedSpectra(range, nperseg, signal) {
+    const crop = range ? { analysis_start: range[0], analysis_end: range[1] } : {}
+    const [fft, psd] = await Promise.all([
+      post('/api/spectral/fft', { window:'hann', scaling:'amplitude' }, crop, null, signal),
+      post('/api/spectral/psd', { window:'hann', scaling:'density', nperseg }, crop, null, signal),
+    ])
+    if (signal.aborted) return
+    if (!fft.data || !psd.data) throw Error(fft.error || psd.error || 'Spectrum unavailable.')
+    return { fft:fft.data, psd:psd.data }
+  }
+
   async function runAnalysis(endpoint, extraFields = {}) {
     if (!session) return
     if (signalCols.length === 0) { plotError = 'Select at least one channel.'; return }
@@ -1601,7 +1614,7 @@ settings were restored from the last time this file was open.">
           </div>
         {:else}
           <PlotPanel
-            {splitView}
+            {splitView} {linkedSpectra} {bypass}
             snapshot={() => settingsSnapshot(session, currentSettings(), effectiveFs, preprocSummary)}
             {activeTab} {plotData} {loading} {plotError}
             {preprocSummary} {filterBand} {filterResponse} {setFilterFromRange} {clearFilter}
