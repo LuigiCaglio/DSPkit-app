@@ -20,7 +20,7 @@
       reportError = 'Report could not be saved. ' + e.message
     } finally { reporting = false }
   }
-  import { inspectionPlot, measureText } from './measure.js'
+  import { inspectionPlot, measureText, spectralPoint, harmonicGuides } from './measure.js'
   import { onMount, untrack } from 'svelte'
   import PlotCanvas from './PlotCanvas.svelte'
   import ResizablePane from './ResizablePane.svelte'
@@ -709,10 +709,19 @@
     note = ''
   })
 
+  let spectral = $derived(activeTab === 'fft' || activeTab === 'psd')
+  let snap = $state(true)
+  let harmonics = $state(true)
+
   function markPoint(event) {
     const p = event?.points?.[0]
     if (!Number.isFinite(p?.x) || !Number.isFinite(p?.y)) return
     const next = { x:p.x, y:p.y, name:p.data.name ?? 'Trace', curve:p.curveNumber }
+    if (spectral) {
+      if (p.curveNumber >= shownSingle.signals.length) return
+      Object.assign(next, spectralPoint(p, snap, !shownSingle.decimated))
+      next.quantity = normalizeSignals ? 'Normalized' : mainSpec.layout.yaxis.title?.text || mainSpec.layout.yaxis.title
+    }
     if (markers.length === 2) note = ''
     markers = markers.length === 2 ? [next] : [...markers,next]
   }
@@ -728,6 +737,13 @@
     })
     const view = pinZoom ? withZoom(spec, xRange) : spec
     const result = canMeasure ? inspectionPlot(view, canSplit && splitView, measuring ? markers : []) : view
+    if (result && spectral && measuring) {
+      result.layout.hovermode = 'closest'
+      const f = shownSingle.freqs
+      if (harmonics && markers.length && f?.length) {
+        harmonicGuides(result.layout, markers[0].x, xRange ?? [f[0], f.at(-1)])
+      }
+    }
     if ((linkActive || (selecting && activeTab === 'timeseries')) && result) {
       // Horizontal drag zooms the clock only. Keep both amplitude scales intact.
       result.layout.dragmode = 'zoom'
@@ -1092,11 +1108,20 @@
         <span role="status">To compare, apply a filter, detrend or resample. Trimming alone keeps values unchanged.</span>
       {/if}
       {#if canMeasure}
-        <button class="btn-ghost" aria-pressed={measuring} onclick={() => measuring = !measuring}>
-          {measuring ? 'End measurement' : 'Measure'}
+        <button class="btn-ghost" aria-pressed={measuring} onclick={() => { picking = false; measuring = !measuring }}>
+          {spectral ? (measuring ? 'End cursor' : 'Spectral cursor') : (measuring ? 'End measurement' : 'Measure')}
         </button>
         {#if measuring}
-          <span class="measurement">{markers.length ? measureText(markers,activeTab) : 'Click two displayed points'}</span>
+          {#if spectral}
+            <label title="Use the nearest strict local maximum within five bins. Otherwise keep the clicked value.">
+              <input type="checkbox" disabled={!!shownSingle.decimated} bind:checked={snap} /> Snap to peak
+            </label>
+            <label title="Expected multiples of A, from 2x through 6x. These guides do not indicate detected peaks.">
+              <input type="checkbox" bind:checked={harmonics} /> Harmonics of A
+            </label>
+            {#if shownSingle.decimated}<span>Zoom in for peak snapping</span>{/if}
+          {/if}
+          <span class="measurement" aria-live="polite">{markers.length ? measureText(markers,activeTab) : spectral ? 'Click A, then B for frequency difference' : 'Click two displayed points'}</span>
           {#if markers.length}
             <input aria-label="Measurement note" placeholder="Add a note" maxlength="160" bind:value={note} />
             <button class="btn-ghost" onclick={() => remember(markers)}>Save measurement</button>
@@ -1156,7 +1181,7 @@
         <span class="plot-toolbar-group">
           <span class="plot-toolbar-grouplabel">Filter</span>
           <button class="seg-btn pick-btn" class:on={picking}
-                  onclick={() => picking = !picking}
+                  onclick={() => { measuring = false; picking = !picking }}
                   title="Then drag across the spectrum to select a frequency band">
             {picking ? '✓ drag across the plot…' : '⌖ Pick from plot'}
           </button>
