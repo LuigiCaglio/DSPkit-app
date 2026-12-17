@@ -227,3 +227,13 @@ test('buildState copies the units rather than aliasing them', () => {
   live[1] = 'mm'
   assert.equal(blob.units[1], 'g', 'the saved blob must not follow later edits')
 })
+
+test('closing flushes only the last pending session snapshot once', () => {
+  const calls = []
+  const save = debounce((...args) => calls.push(args))
+  save('a', 1)
+  save('a', 2)
+  save.flush()
+  save.flush()
+  assert.deepEqual(calls, [['a', 2]])
+})

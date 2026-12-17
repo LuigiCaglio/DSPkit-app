@@ -65,6 +65,7 @@ export function buildState(ui) {
     headerRow:      ui.headerRow,
     timeCol:        ui.timeCol,
     fsManual:       ui.fsManual,
+    rateSource:     ui.rateSource,
     signalCols:     [...(ui.signalCols ?? [])],
     units:          { ...(ui.units ?? {}) },
     focusChannel:   ui.focusChannel,
@@ -127,6 +128,7 @@ export function applyState(raw, { nColumns, timeCol = -1 } = {}) {
   }
   if (typeof raw.activeCategory === 'string') state.activeCategory = raw.activeCategory
   if (typeof raw.activeTab === 'string') state.activeTab = raw.activeTab
+  if (['assumed', 'estimated', 'manual', 'restored'].includes(raw.rateSource)) state.rateSource = raw.rateSource
   if (Number.isFinite(raw.fsManual) && raw.fsManual > 0) state.fsManual = raw.fsManual
   return state
 }
@@ -139,13 +141,19 @@ export function applyState(raw, { nColumns, timeCol = -1 } = {}) {
  * matters — the value the user stopped on.
  */
 export function debounce(fn, ms = 600) {
+  let pending = null
   let timer = null
   const wrapped = (...args) => {
     if (timer) clearTimeout(timer)
-    timer = setTimeout(() => { timer = null; fn(...args) }, ms)
+    pending = args
+    timer = setTimeout(() => wrapped.flush(), ms)
   }
-  wrapped.cancel = () => { if (timer) { clearTimeout(timer); timer = null } }
-  wrapped.flush = (...args) => { wrapped.cancel(); fn(...args) }
+  wrapped.cancel = () => { pending = null; if (timer) { clearTimeout(timer); timer = null } }
+  wrapped.flush = (...args) => {
+    const values = args.length ? args : pending
+    wrapped.cancel()
+    if (values) return fn(...values)
+  }
   return wrapped
 }
 

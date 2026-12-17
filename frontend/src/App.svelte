@@ -458,7 +458,7 @@
   $effect(() => {
     if (!session || restoring) return
     const blob = buildState({
-      orientation, headerRow, timeCol, fsManual,
+      orientation, headerRow, timeCol, fsManual, rateSource,
       signalCols, focusChannel, pairX, pairY,
       units: channelUnits,
       preproc, activeCategory, activeTab,
@@ -475,6 +475,7 @@
    * longer fits the file — falls back to the same defaults a fresh load gets.
    */
   function adoptSession(data) {
+    saveState.flush()
     restoring = true
     session     = data
     rememberTabSession(data.session_id)
@@ -649,7 +650,7 @@
 
   /** Go back to the file picker without dropping the session on the backend. */
   function closeSession() {
-    saveState.cancel()
+    saveState.flush()
     rememberTabSession(null)
     file = null
     session = null
