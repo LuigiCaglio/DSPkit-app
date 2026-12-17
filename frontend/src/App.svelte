@@ -1,4 +1,5 @@
 <script>
+  import { historyOf, record, step } from './lib/history.js'
   import { readSettings } from './lib/settingsImport.js'
   let settingsInput = $state(null)
   let importNotice = $state('')
@@ -97,7 +98,33 @@
   let channelUnits = $state({})
 
   // ── preprocessing state ────────────────────────────────────────────────────
-  let preproc = $state(defaultPreproc())
+  let configured = $state(defaultPreproc())
+  let bypass = $state(false)
+  let preproc = $derived(bypass ? defaultPreproc() : configured)
+  let edits = $state.raw(historyOf(defaultPreproc()))
+
+  function resetChain(settings) {
+    configured = settings
+    edits = historyOf(settings)
+    bypass = false
+  }
+
+  function commitChain(run = true) {
+    edits = record(edits, configured)
+    if (run) rerunActive()
+  }
+
+  function moveChain(undo) {
+    edits = step(edits, undo)
+    configured = { ...edits.current }
+    bypass = false
+    rerunActive()
+  }
+
+  function toggleBypass() {
+    bypass = !bypass
+    rerunActive()
+  }
 
   // ── preview expand ─────────────────────────────────────────────────────────
   let previewExpanded = $state(false)
@@ -326,22 +353,24 @@
    * represents it.
    */
   function setFilterFromRange(kind, lo, hi) {
+    bypass = false
     const round = (v) => Number(v.toPrecision(4))
     if (kind === 'highpass' || kind === 'bandpass') {
-      preproc.hpCutoff = round(Math.max(lo, 0))
-      preproc.hpEnabled = true
+      configured.hpCutoff = round(Math.max(lo, 0))
+      configured.hpEnabled = true
     }
     if (kind === 'lowpass' || kind === 'bandpass') {
-      preproc.lpCutoff = round(hi)
-      preproc.lpEnabled = true
+      configured.lpCutoff = round(hi)
+      configured.lpEnabled = true
     }
-    rerunActive()
+    commitChain()
   }
 
   function clearFilter() {
-    preproc.hpEnabled = false
-    preproc.lpEnabled = false
-    rerunActive()
+    bypass = false
+    configured.hpEnabled = false
+    configured.lpEnabled = false
+    commitChain()
   }
 
   /**
@@ -352,9 +381,12 @@
    * as a tab change and threw away the band the user had just picked.
    */
   function rerunActive() {
+    clearTimeout(viewTimer)
+    viewFetching = false
     if (!lastRun) return
     const { kind, endpoint, extra, ref } = lastRun
-    if (kind === 'overview')     runOverview()
+    if (kind === 'explorer') runExplorer(lastRun.transform, extra)
+    else if (kind === 'overview') runOverview()
     else if (kind === 'overlay') runPairOverlay(endpoint, extra, ref)
     else                         runAnalysis(endpoint, extra)
   }
@@ -504,7 +536,7 @@
     focusChannel = saved.focusChannel
     pairX        = saved.pairX
     pairY        = saved.pairY
-    preproc      = saved.preproc
+    resetChain(saved.preproc)
 
     resetParams()
     importParams(saved.params)
@@ -512,19 +544,19 @@
     activeTab      = saved.activeTab ?? 'overview'
   }
 
-  function currentSettings() {
+  function currentSettings(chain = preproc) {
     return buildState({
       orientation, headerRow, timeCol, fsManual, rateSource,
       signalCols, focusChannel, pairX, pairY,
       units: channelUnits,
-      preproc, activeCategory, activeTab,
+      preproc: chain, activeCategory, activeTab,
       params: exportParams(),
     })
   }
 
   $effect(() => {
     if (!session || restoring) return
-    saveState(session.session_id, currentSettings())
+    saveState(session.session_id, currentSettings(configured))
   })
 
   /**
@@ -535,6 +567,11 @@
    * longer fits the file — falls back to the same defaults a fresh load gets.
    */
   function adoptSession(data) {
+    clearTimeout(viewTimer)
+    beginRun()
+    lastRun = null
+    loading = false
+    viewFetching = false
     fileView = false
     splitView = false
     saveState.flush()
@@ -559,7 +596,7 @@
       restoreControls(saved)
     } else {
       applySessionDefaults(data.column_names, data.time_col)
-      preproc = defaultPreproc()
+      resetChain(defaultPreproc())
       resetParams()
       activeCategory = 'overview'
       activeTab      = 'overview'
@@ -703,6 +740,11 @@
 
   /** Go back to the file picker without dropping the session on the backend. */
   function closeSession() {
+    clearTimeout(viewTimer)
+    beginRun()
+    lastRun = null
+    loading = false
+    viewFetching = false
     fileView = false
     splitView = false
     saveState.flush()
@@ -734,6 +776,7 @@
       if (!res.ok) { parseError = data.detail; return }
       // Keep the original detection so the banner still explains what it found.
       session = { ...data, detected: session.detected, filename: session.filename }
+      resetChain({ ...configured })
       applySessionDefaults(data.column_names, timeCol)
       plotData = null
     } catch (e) {
@@ -825,6 +868,10 @@
   function switchTab(tabId) {
     if (activeTab === tabId) return
     beginRun()
+    clearTimeout(viewTimer)
+    lastRun = null
+    loading = false
+    viewFetching = false
     plotData  = null
     plotError = null
     activeTab = tabId
@@ -1337,7 +1384,9 @@ settings were restored from the last time this file was open.">
         />
 
         <!-- Layout overrides — only needed when detection guessed wrong -->
-        <PreprocessPanel {preproc} fs={session?.fs ?? fsManual} onchange={rerunActive} />
+        <PreprocessPanel preproc={configured} fs={effectiveFs} onchange={commitChain}
+          canUndo={!!edits.past.length} canRedo={!!edits.future.length}
+          {bypass} {toggleBypass} {moveChain} />
       </div>
     {/if}
     <div id="file-pane" class="record-pane" role={hasParsed ? 'tabpanel' : undefined}

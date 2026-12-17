@@ -1,5 +1,5 @@
 <script>
-  let { preproc, fs = null, onchange = null } = $props()
+  let { canUndo, canRedo, bypass, toggleBypass, moveChain, preproc, fs = null, onchange = null } = $props()
   let open = $state(true)
 
   // filtfilt runs the filter forwards and backwards, so the order you asked for
@@ -10,14 +10,14 @@
   const ORDERS = [2, 3, 4, 5, 6, 8]
 
   /** Re-run the current analysis when a setting actually changes. */
-  const touched = () => onchange?.()
+  const touched = () => queueMicrotask(() => onchange?.(true))
 
   /**
    * For a step's checkbox: re-run only if the step has a value to act on.
    * Ticking an empty step just reveals its field, so nothing changes until
    * a number is typed — and unticking it then changes nothing either.
    */
-  const toggled = (value) => { if (value !== null && value !== undefined && value !== '') touched() }
+  const toggled = value => queueMicrotask(() => onchange?.(value != null && value !== ''))
   let tip = $state(null)
   function showTip(button, id) {
     const rect = button.getBoundingClientRect()
@@ -60,7 +60,17 @@
   </button>
 </div>
 
+<div class="chain-actions">
+  <button class="btn-ghost" disabled={!canUndo} onclick={() => moveChain(true)}>Undo</button>
+  <button class="btn-ghost" disabled={!canRedo} onclick={() => moveChain(false)}>Redo</button>
+  <button class="btn-ghost" aria-pressed={bypass} onclick={toggleBypass}
+    title="Temporarily skip all preprocessing, including trimming">{bypass ? 'Resume' : 'Bypass'}</button>
+</div>
+{#if bypass}
+  <p class="bypass-note" role="status">Preprocessing bypassed. Showing original data.</p>
+{/if}
 {#if open}
+  <fieldset disabled={bypass} style="min-width:0;border:0">
   <div class="parse-opts" style="gap:10px">
 
     <!-- Window -->
@@ -279,9 +289,15 @@
     </div>
 
   </div>
+  </fieldset>
 {/if}
 
 <style>
+  .chain-actions { display:flex; gap:4px; padding:0 12px 6px; }
+  .chain-actions button { flex:1; padding:5px 3px; }
+  .chain-actions [aria-pressed=true], .bypass-note { color:var(--warning); }
+  .bypass-note { font-size:12px; padding:0 12px 6px; }
+  fieldset:disabled { opacity:.55; }
   .help-dot { margin-left: auto; flex: 0 0 16px; height: 16px; font-size: 11px; }
   [role="tooltip"] {
     position: fixed;
