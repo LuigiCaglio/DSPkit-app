@@ -1360,7 +1360,7 @@
             </div>
           {/if}
           <PlotCanvas {uirev}
-            spec={mainSpec}
+            spec={mainSpec} linkedCursor={canSplit && splitView}
             onRelayout={VIEW_TABS.has(activeTab) || X_AXIS[activeTab] ? onRelayout : null}
             onSelected={bandPick ? onSelected : null}
             onClick={activeTab === 'fdd' ? onFddPlotClick : canMeasure && measuring ? markPoint : null}

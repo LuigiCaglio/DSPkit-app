@@ -33,11 +33,15 @@ export function readSettings(text, session, timeCol, rate, categories) {
     if (!ok) throw Error('Invalid preprocessing setting: ' + k)
     p[k] = v
   }
+  if (![2,3,4,5,6,8].includes(p.hpOrder) || ![2,3,4,5,6,8].includes(p.lpOrder) ||
+      ![null,0,1,2,3].includes(p.detrendOrder) || ![null,-2,-1,1,2].includes(p.calculusOrder) ||
+      p.calculusTaper < 0 || p.calculusTaper > 0.2 || (p.notchEnabled && !(p.notchQ > 0)))
+    throw Error('Invalid filter, detrend or calculus settings.')
   if (!(rate > 0)) throw Error('Set a valid sample rate first.')
   for (const [enabled, hz] of [[p.hpEnabled,p.hpCutoff],[p.lpEnabled,p.lpCutoff],
       [p.notchEnabled,p.notchFreq],[p.calculusEnabled,p.calculusHp],[p.calculusEnabled,p.calculusLp]]) {
     if (enabled && hz != null && (hz < 0 || hz >= rate/2))
-      throw Error('A filter frequency is outside this recording bandwidth.')
+      throw Error('A filter frequency is outside the recording bandwidth.')
   }
   if (p.windowEnabled) {
     const length = session.n_samples / (p.winUnit === 'time' ? rate : 1)

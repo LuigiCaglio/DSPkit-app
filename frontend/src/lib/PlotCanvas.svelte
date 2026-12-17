@@ -8,9 +8,34 @@
   // uirev: Plotly's uirevision. While it stays the same, a redraw with new
   // data keeps the zoom and pan the user set; a new value starts afresh.
   let { spec = null, height = null, onRelayout = null, onSelected = null,
-        onClick = null, uirev = null } = $props()
+        onClick = null, linkedCursor = false, uirev = null } = $props()
 
   let el = $state(null)
+  // The two comparison panes have one time axis. A single guide spans
+  // both even when their sample grids differ after resampling.
+  $effect(() => {
+    const node = el
+    if (!linkedCursor || !node) return
+    const hide = () => node.style.removeProperty('--guide-x')
+    const move = event => {
+      const area = node._fullLayout?._size
+      if (!area || event.buttons) return hide()
+      const box = node.getBoundingClientRect()
+      const x = event.clientX - box.left
+      const y = event.clientY - box.top
+      if (x < area.l || x > area.l + area.w || y < area.t || y > area.t + area.h) return hide()
+      node.style.setProperty('--guide-x', x + 'px')
+      node.style.setProperty('--guide-top', area.t + 'px')
+      node.style.setProperty('--guide-height', area.h + 'px')
+    }
+    node.addEventListener('pointermove',move)
+    node.addEventListener('pointerleave',hide)
+    return () => {
+      hide()
+      node.removeEventListener('pointermove',move)
+      node.removeEventListener('pointerleave',hide)
+    }
+  })
   let observer = null
   let boundEl = null
 
@@ -75,5 +100,18 @@
 {#if surface}
   <div class="plot-canvas" style={height ? `height:${height}` : ''}><Surface3D {spec} /></div>
 {:else}
-  <div bind:this={el} class="plot-canvas" style={height ? `height:${height}` : ''}></div>
+  <div bind:this={el} class="plot-canvas" class:guide={linkedCursor} style={height ? `height:${height}` : ''}></div>
 {/if}
+
+<style>
+  .guide { position: relative; }
+  .guide::after {
+    content: '';
+    position: absolute;
+    top: var(--guide-top);
+    height: var(--guide-height);
+    left: var(--guide-x, -10000px);
+    border-left: 1px dashed var(--text-secondary);
+    pointer-events: none;
+  }
+</style>

@@ -8,8 +8,6 @@ export function inspectionPlot(spec, split, points) {
     const y = layout.yaxis
     layout.yaxis = { ...y, domain:[0,0.44], title:'Processed' }
     layout.yaxis2 = { ...y, domain:[0.56,1], anchor:'x', title:'Original' }
-    layout.xaxis = { ...layout.xaxis, showspikes:true, spikemode:'across',
-      spikesnap:'cursor', spikethickness:1, spikedash:'dot' }
     layout.hovermode = 'closest'
     traces = traces.map(t => t.name?.endsWith(' (raw)') && t.line?.dash === 'dot'
       ? { ...t, yaxis:'y2', opacity:1, line:{...t.line,dash:'solid'} } : t)

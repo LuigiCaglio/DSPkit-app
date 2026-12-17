@@ -1,6 +1,6 @@
 <script>
   import { readSettings } from './lib/settingsImport.js'
-  let settingsInput
+  let settingsInput = $state(null)
   let importNotice = $state('')
   let settingsRevision = $state(0)
 
@@ -498,17 +498,17 @@
   }, 700)
 
   function restoreControls(saved) {
-      signalCols   = saved.signalCols
-      channelUnits = saved.units ?? {}
-      focusChannel = saved.focusChannel
-      pairX        = saved.pairX
-      pairY        = saved.pairY
-      preproc      = saved.preproc
+    signalCols   = saved.signalCols
+    channelUnits = saved.units ?? {}
+    focusChannel = saved.focusChannel
+    pairX        = saved.pairX
+    pairY        = saved.pairY
+    preproc      = saved.preproc
 
-      resetParams()
-      importParams(saved.params)
-      activeCategory = saved.activeCategory ?? 'overview'
-      activeTab      = saved.activeTab ?? 'overview'
+    resetParams()
+    importParams(saved.params)
+    activeCategory = saved.activeCategory ?? 'overview'
+    activeTab      = saved.activeTab ?? 'overview'
   }
 
   function currentSettings() {
