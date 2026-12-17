@@ -1,4 +1,5 @@
 <script>
+  import { inspectionPlot, measureText } from './measure.js'
   import { onMount, untrack } from 'svelte'
   import PlotCanvas from './PlotCanvas.svelte'
   import ResizablePane from './ResizablePane.svelte'
@@ -591,6 +592,28 @@
   let uirev = $derived(JSON.stringify(
     [dataKey, activeCategory, activeTab, yLogScale, normalizeSignals, units]))
 
+  let splitView = $state(false)
+  let measuring = $state(false)
+  let markers = $state([])
+  let note = $state('')
+  let canSplit = $derived(activeTab === 'timeseries' && !!shownSingle?.times_raw &&
+    shownSingle.signals.some(s => s.signal_raw != null))
+  let canMeasure = $derived(!!single && ['timeseries','fft','psd'].includes(activeTab))
+
+  $effect(() => {
+    const scope = [dataKey,activeTab,normalizeSignals,plotData]
+    markers = []
+    note = ''
+  })
+
+  function markPoint(event) {
+    const p = event?.points?.[0]
+    if (!Number.isFinite(p?.x) || !Number.isFinite(p?.y)) return
+    const next = { x:p.x, y:p.y, name:p.data.name ?? 'Trace', curve:p.curveNumber }
+    if (markers.length === 2) note = ''
+    markers = markers.length === 2 ? [next] : [...markers,next]
+  }
+
   let mainSpec = $derived.by(() => {
     if (!single) return null
     const spec = buildPlot(activeTab, shownSingle, {
@@ -600,7 +623,8 @@
       dragmode: picking ? 'select' : null,
       response: filterResponse,
     })
-    return pinZoom ? withZoom(spec, xRange) : spec
+    const view = pinZoom ? withZoom(spec, xRange) : spec
+    return canMeasure ? inspectionPlot(view, canSplit && splitView, measuring ? markers : []) : view
   })
   // The autocorrelation tab can carry a second, linked panel: the spectrum
   // estimated from that autocorrelation.
@@ -905,6 +929,23 @@
         <span class="prov-chip">raw data</span>
       {/if}
       <span class="plot-toolbar-sep"></span>
+      {#if canSplit}
+        <label title="Original above, processed below. Shared time axis, separate vertical scales.">
+          <input type="checkbox" bind:checked={splitView} /> Compare
+        </label>
+      {/if}
+      {#if canMeasure}
+        <button class="btn-ghost" aria-pressed={measuring} onclick={() => measuring = !measuring}>
+          {measuring ? 'End measurement' : 'Measure'}
+        </button>
+        {#if measuring}
+          <span class="measurement">{markers.length ? measureText(markers,activeTab) : 'Click two displayed points'}</span>
+          {#if markers.length}
+            <input aria-label="Measurement note" placeholder="Add a note" maxlength="160" bind:value={note} />
+            <button class="btn-ghost" onclick={() => { markers = []; note = '' }}>Clear</button>
+          {/if}
+        {/if}
+      {/if}
       {#if canShowPhase}
         <label><input type="checkbox" bind:checked={showPhase} /> Phase</label>
       {/if}
@@ -1301,7 +1342,7 @@
             spec={mainSpec}
             onRelayout={VIEW_TABS.has(activeTab) || X_AXIS[activeTab] ? onRelayout : null}
             onSelected={bandPick ? onSelected : null}
-            onClick={activeTab === 'fdd' ? onFddPlotClick : null}
+            onClick={activeTab === 'fdd' ? onFddPlotClick : canMeasure && measuring ? markPoint : null}
           />
         </div>
       {/snippet}
