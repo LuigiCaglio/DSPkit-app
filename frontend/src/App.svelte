@@ -371,6 +371,12 @@
     commitChain()
   }
 
+  function analyseRange([start, end]) {
+    if (bypass || start < 0 || end > session.n_samples || end - start < 2) return
+    configured = { ...configured, windowEnabled:true, winUnit:'samples', winStart:start, winEnd:end }
+    commitChain()
+  }
+
   function clearFilter() {
     bypass = false
     configured.hpEnabled = false
@@ -1627,7 +1633,7 @@ settings were restored from the last time this file was open.">
             </div>
           </div>
         {:else}
-          <PlotPanel {styles} bind:annotations
+          <PlotPanel {analyseRange} {styles} bind:annotations
             {splitView} {linkedSpectra} {bypass}
             snapshot={() => settingsSnapshot(session, currentSettings(), effectiveFs, preprocSummary)}
             {activeTab} {plotData} {loading} {plotError}

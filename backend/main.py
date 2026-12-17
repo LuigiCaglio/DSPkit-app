@@ -1980,6 +1980,15 @@ def signal_timeseries(
                           else [view_start, view_end],
         }
 
+        # Translate the visible time interval to a half-open source slice.
+        # Neither the padded display window nor the resampled grid is suitable.
+        if view_start is not None and view_end is not None and len(t_proc):
+            lo = max(view_start, t_proc[0])
+            hi = min(view_end, t_proc[-1])
+            if lo <= hi and np.all(t_raw[1:] > t_raw[:-1]):
+                result["view_samples"] = [int(np.searchsorted(t_raw, lo)),
+                                          int(np.searchsorted(t_raw, hi, side="right"))]
+
         if want_raw:
             t_raw_v, raw_v = window(t_raw_c, raw_series)
             t_raw_d, raw_d, dec_raw = decimate_xy(t_raw_v, raw_v, max_points)

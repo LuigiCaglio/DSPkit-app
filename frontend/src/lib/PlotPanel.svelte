@@ -34,7 +34,7 @@
   import { withUnit, psdUnit, csdUnit, squared, product } from './units.js'
 
   let {
-    styles, annotations = $bindable([]),
+    analyseRange, styles, annotations = $bindable([]),
     activeTab, plotData, loading, plotError, snapshot, splitView = false, linkedSpectra, bypass,
     preprocSummary = [], filterBand = null, filterResponse = null,
     setFilterFromRange = null, clearFilter = null,
@@ -613,7 +613,21 @@
   // of what the y values mean (Log Y, Normalize, units), starts the chart
   // afresh. A double-click still resets the view.
   let uirev = $derived(JSON.stringify(
-    [dataKey, activeCategory, activeTab, yLogScale, normalizeSignals, units]))
+    [rangeRevision, dataKey, activeCategory, activeTab, yLogScale, normalizeSignals, units]))
+
+  let selecting = $state(false)
+  let rangeRevision = $state(0)
+  let sourceSlice = $derived(single?.view_samples && xRange &&
+    single.view?.every((v,i) => v === xRange[i]) ? single.view_samples : null)
+  function applyRange() {
+    if (!sourceSlice || bypass || loading || viewFetching) return
+    const slice = sourceSlice
+    selecting = false
+    setXRange(null)
+    rangeRevision++
+    analyseRange(slice)
+  }
+  $effect(() => { const scope = [dataKey,activeTab]; selecting = false })
 
   let linked = $state(false)
   let linkActive = $derived(linked && activeTab === 'timeseries' && !!single)
@@ -714,7 +728,7 @@
     })
     const view = pinZoom ? withZoom(spec, xRange) : spec
     const result = canMeasure ? inspectionPlot(view, canSplit && splitView, measuring ? markers : []) : view
-    if (linkActive && result) {
+    if ((linkActive || (selecting && activeTab === 'timeseries')) && result) {
       // Horizontal drag zooms the clock only. Keep both amplitude scales intact.
       result.layout.dragmode = 'zoom'
       result.layout.yaxis = { ...result.layout.yaxis, fixedrange:true }
@@ -1030,6 +1044,20 @@
       {/if}
       <span class="plot-toolbar-sep"></span>
       {#if activeTab === 'timeseries'}
+        <button class="seg-btn" class:on={selecting} aria-pressed={selecting}
+          title="Drag across the waveform, then apply the interval to all analyses. Undo restores the previous trim."
+          onclick={() => selecting = !selecting}>Select range</button>
+        {#if selecting && !xRange}<span>Drag across the waveform</span>{/if}
+        {#if xRange}
+          <button class="btn-ghost" disabled={bypass || loading || viewFetching || !sourceSlice || sourceSlice[1]-sourceSlice[0] < 2}
+            title="Trim before preprocessing, using original samples. Undo in the sidebar."
+            onclick={applyRange}>Analyse range</button>
+          {#if bypass}<span>Turn off bypass to trim</span>
+          {:else if sourceSlice}<span>{(sourceSlice[1]-sourceSlice[0]).toLocaleString()} source samples</span>
+          {:else if single?.view && !viewFetching && single.view.every((v,i) => v === xRange[i])}
+            <span>Choose an interval with increasing timestamps</span>
+          {/if}
+        {/if}
         <button class="seg-btn" class:on={linked} aria-pressed={linked}
           title="Drag across the waveform to analyse that interval. Reset zoom for the full record."
           onclick={() => linked = !linked}>Link FFT + PSD</button>

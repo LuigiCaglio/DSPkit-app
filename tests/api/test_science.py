@@ -47,6 +47,11 @@ def main(base):
     def wave(query, col=1):
         return call("signal/timeseries?"+query, signal_cols=json.dumps([col]), max_points=0)
 
+    view = call("signal/timeseries?target_fs=128", signal_cols="[1]", max_points=32,
+                view_start=5, view_end=7)
+    r.check(view.get("view_samples") == [256, 769], "zoom uses source clock before resampling")
+    sub = wave("win_start=256&win_end=769")["times_proc"]
+    r.check(len(sub) == 513 and sub[0] == 5 and sub[-1] == 7, "selected interval includes both endpoints")
     low = wave("lp_cutoff=32&lp_order=4", 5)["signals"][0]["signal_proc"]
     expected = signal.sosfiltfilt(signal.butter(4, 32, fs=fs, output="sos"), mixed)
     close("Butterworth, forward and reverse", low[256:-256], expected[256:-256], 1e-8)
