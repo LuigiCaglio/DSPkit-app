@@ -38,6 +38,7 @@
   })
   let observer = null
   let boundEl = null
+  const renders = new Set()
 
   // A 3D surface is not drawn by Plotly (see Surface3D.svelte).
   let surface = $derived(spec?.traces?.length === 1 && spec.traces[0].type === 'surface')
@@ -66,9 +67,14 @@
     const _ = spec
     if (!el || surface) return
     const layout = spec?.layout ?? {}
-    Plotly.react(el, keepLegendHidden(el, spec?.traces ?? []),
+    const render = Plotly.react(el, keepLegendHidden(el, spec?.traces ?? []),
                  uirev != null && spec ? { ...layout, uirevision: uirev } : layout,
                  { responsive: true })
+    renders.add(render)
+    render.then(() => renders.delete(render), error => {
+      renders.delete(render)
+      console.error('Plot rendering failed', error)
+    })
     // Plotly only exposes .on() once the div is initialised, which react() has
     // just done. Bound once, but as dispatchers that read the *current* handler
     // when the event fires. Binding the handlers themselves froze whichever
@@ -94,7 +100,12 @@
     return () => { observer?.disconnect(); observer = null }
   })
 
-  onDestroy(() => { if (el) Plotly.purge(el) })
+  onDestroy(() => {
+    // Plotly emits its final event asynchronously. Purging sooner removes
+    // the emitter while a zoom or tab change is still finishing.
+    const node = boundEl
+    if (node) Promise.allSettled([...renders]).then(() => Plotly.purge(node))
+  })
 </script>
 
 {#if surface}

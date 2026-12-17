@@ -616,30 +616,40 @@
   let spectra = $state.raw(null)
   let spectraError = $state('')
   let spectraPending = $state(false)
-  let interval = $derived(linkActive && xRange ? xRange.map(x => Number(x.toPrecision(7))).join(' to ') + ' s' : 'Full processed record')
+  let interval = $derived(linkActive && xRange ? xRange.map(x => Number(x.toPrecision(7))).join(' to ') + ' s' : 'Full waveform')
 
   $effect(() => {
     const record = dataKey
     linked = false
   })
 
+  // A higher-resolution waveform fetch replaces single but keeps both
+  // numbers. It should not trigger a second pair of spectral requests.
+  let processedRate = $derived(single?.fs_proc)
+  let processedCount = $derived(single?.n_proc)
+
   $effect(() => {
-    spectra = null
     spectraError = ''
     spectraPending = false
-    if (!linkActive || loading || plotError) return
+    if (!linkActive || plotError) {
+      spectra = null
+      return
+    }
+    spectraPending = true
+    if (loading) return
     const range = xRange ? [...xRange].sort((a,b) => a-b) : null
-    const rate = single.fs_proc
-    const count = range ? Math.min(single.n_proc, Math.ceil((range[1]-range[0])*rate)) : single.n_proc
+    const count = range ? Math.min(processedCount, Math.ceil((range[1]-range[0])*processedRate)) : processedCount
     const nperseg = Math.min(1024, Math.max(4, Math.floor(count / 2)))
     const controller = new AbortController()
-    spectraPending = true
     const timer = setTimeout(async () => {
       try {
         const result = await linkedSpectra(range,nperseg,controller.signal)
-        if (!controller.signal.aborted) spectra = { ...result, nperseg }
+        if (!controller.signal.aborted) spectra = { ...result, nperseg, interval }
       } catch (e) {
-        if (!controller.signal.aborted) spectraError = e.message
+        if (!controller.signal.aborted) {
+          spectra = null
+          spectraError = e.message
+        }
       } finally {
         if (!controller.signal.aborted) spectraPending = false
       }
@@ -1437,16 +1447,16 @@
           {#if spectraError}<span role="alert">{spectraError}</span>
           {:else if spectraPending}Updating spectra...
           {:else if spectra}
-            Hann &middot; FFT bins {Number(spectra.fft.df.toPrecision(4))} Hz
+            Hann &middot; FFT spacing {Number(spectra.fft.df.toPrecision(4))} Hz
             &middot; Welch {spectra.nperseg} samples
             {#if !xRange} &middot; Drag across the waveform to select a range.{/if}
             {#if normalizeSignals} Spectra use unnormalized amplitudes.{/if}
           {/if}
         </div>
-        <div class="spectra-grid">
+        <div class="spectra-grid" class:updating={spectraPending}>
           {#each linkedPlots as spec}
             <div class="spectrum">
-              <PlotCanvas {spec} uirev={interval} height="100%" />
+              <PlotCanvas {spec} uirev={spectra.interval} height="100%" />
             </div>
           {/each}
         </div>
@@ -1885,6 +1895,7 @@
   .interval { padding:7px 12px; font-size:12px; color:var(--text-secondary) }
   .interval strong { color:var(--accent-text); margin-right:12px }
   .interval [role=alert] { color:var(--warning) }
+  .spectra-grid.updating { visibility:hidden; }
   .spectra-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:1px }
   .spectrum { min-width:0; height:270px }
 
