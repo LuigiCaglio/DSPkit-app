@@ -1,4 +1,34 @@
 <script>
+  import { readSettings } from './lib/settingsImport.js'
+  let settingsInput
+  let importNotice = $state('')
+  let settingsRevision = $state(0)
+
+  async function loadSettings(event) {
+    const file = event.currentTarget.files[0]
+    event.currentTarget.value = ''
+    if (!file) return
+    const record = session
+    try {
+      if (file.size > 2000000) throw Error('Settings file exceeds 2 MB.')
+      const text = await file.text()
+      if (record !== session) return
+      const { next, sourceRate } = readSettings(text, session, timeCol, effectiveFs, CATEGORIES)
+      const rateNote = sourceRate === effectiveFs ? '' : ' Saved rate ' + sourceRate + ' Hz.'
+      if (!confirm('Apply ' + next.activeTab + ' settings to ' + next.signalCols.length +
+          ' channels? This replaces the selection, units, preprocessing and analysis settings.' +
+          rateNote + ' This recording keeps its layout and ' + effectiveFs + ' Hz sample rate.')) return
+      beginRun()
+      lastRun = null
+      loading = false
+      restoreControls(next)
+      settingsRevision++
+      importNotice = 'Settings applied. Recording timing preserved.'
+      await afterLoad()
+    } catch (e) {
+      importNotice = e instanceof SyntaxError ? 'Invalid settings JSON.' : e.message
+    }
+  }
   import { settingsSnapshot, downloadSettings } from './lib/settingsExport.js'
   import DataQuality from './lib/DataQuality.svelte'
   import DspkitLogo        from './lib/DspkitLogo.svelte'
@@ -467,6 +497,20 @@
     }).catch(() => { /* a lost save costs a re-setup, not data */ })
   }, 700)
 
+  function restoreControls(saved) {
+      signalCols   = saved.signalCols
+      channelUnits = saved.units ?? {}
+      focusChannel = saved.focusChannel
+      pairX        = saved.pairX
+      pairY        = saved.pairY
+      preproc      = saved.preproc
+
+      resetParams()
+      importParams(saved.params)
+      activeCategory = saved.activeCategory ?? 'overview'
+      activeTab      = saved.activeTab ?? 'overview'
+  }
+
   function currentSettings() {
     return buildState({
       orientation, headerRow, timeCol, fsManual, rateSource,
@@ -492,6 +536,7 @@
   function adoptSession(data) {
     fileView = false
     saveState.flush()
+    importNotice = ''
     restoring = true
     session     = data
     rememberTabSession(data.session_id)
@@ -509,17 +554,7 @@
     restored = saved !== null
 
     if (saved) {
-      signalCols   = saved.signalCols
-      channelUnits = saved.units ?? {}
-      focusChannel = saved.focusChannel
-      pairX        = saved.pairX
-      pairY        = saved.pairY
-      preproc      = saved.preproc
-
-      resetParams()
-      importParams(saved.params)
-      activeCategory = saved.activeCategory ?? 'overview'
-      activeTab      = saved.activeTab ?? 'overview'
+      restoreControls(saved)
     } else {
       applySessionDefaults(data.column_names, data.time_col)
       preproc = defaultPreproc()
@@ -1323,6 +1358,10 @@ settings were restored from the last time this file was open.">
             onclick={() => downloadSettings(settingsSnapshot(session, currentSettings(), effectiveFs, preprocSummary))}>
             Export settings (.json)
           </button>
+          <input hidden type="file" accept=".json,application/json" bind:this={settingsInput} onchange={loadSettings} />
+          <button type="button" class="btn-ghost" disabled={restoring}
+            onclick={() => settingsInput.click()}>Import settings (.json)</button>
+          <div role="status">{importNotice}</div>
           <div class="detect-note">Current controls and file details only. No samples or results.</div>
         </div>
         <DataQuality bind:review={reviewQuality} {session} {timeCol} {orientation} {headerRow} {signalCols}
@@ -1451,6 +1490,7 @@ settings were restored from the last time this file was open.">
       {/if}
 
       <!-- Controls -->
+      {#key settingsRevision}
       <AnalysisPanel
         lastBandSweep={plotData?.band_sweep ?? []}
         {activeTab}
@@ -1468,6 +1508,8 @@ settings were restored from the last time this file was open.">
         {runPairOverlay}
         {runExplorer}
       />
+
+      {/key}
 
       <!-- Plot area -->
       <div class="plot-area">
