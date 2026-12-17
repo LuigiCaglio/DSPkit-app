@@ -1,4 +1,19 @@
 <script>
+  import { reportFile } from './report.js'
+  let reportRoot
+  let reporting = $state(false)
+  let reportError = $state('')
+  async function saveReport() {
+    reporting = true
+    reportError = ''
+    try {
+      await reportFile(reportRoot, snapshot(),
+        measuring && canMeasure ? measureText(markers,activeTab) : '', note,
+        normalizeSignals ? 'Normalized display.' : 'Normalization off.')
+    } catch (e) {
+      reportError = 'Report could not be saved. ' + e.message
+    } finally { reporting = false }
+  }
   import { inspectionPlot, measureText } from './measure.js'
   import { onMount, untrack } from 'svelte'
   import PlotCanvas from './PlotCanvas.svelte'
@@ -13,7 +28,7 @@
   import { withUnit, psdUnit, csdUnit, squared, product } from './units.js'
 
   let {
-    activeTab, plotData, loading, plotError,
+    activeTab, plotData, loading, plotError, snapshot,
     preprocSummary = [], filterBand = null, filterResponse = null,
     setFilterFromRange = null, clearFilter = null,
     units = {},
@@ -603,6 +618,7 @@
   $effect(() => {
     const scope = [dataKey,activeTab,normalizeSignals,plotData]
     markers = []
+    reportError = ''
     note = ''
   })
 
@@ -914,7 +930,8 @@
   )
 </script>
 
-<div class="plot-wrap">
+<div class="plot-wrap" bind:this={reportRoot}>
+  {#if reportError}<div role="alert" class="ov-fail">{reportError}</div>{/if}
 
   {#if csvError}<div role="alert" class="ov-fail">{csvError}</div>{/if}
   <!-- toolbar -->
@@ -929,6 +946,10 @@
         <span class="prov-chip">raw data</span>
       {/if}
       <span class="plot-toolbar-sep"></span>
+      <button class="btn-ghost" onclick={saveReport} disabled={loading || reporting || viewFetching}
+        title="Save displayed 2D plots and current settings as a printable HTML report">
+        {reporting ? 'Saving...' : 'Report'}
+      </button>
       {#if canSplit}
         <label title="Original above, processed below. Shared time axis, separate vertical scales.">
           <input type="checkbox" bind:checked={splitView} /> Compare

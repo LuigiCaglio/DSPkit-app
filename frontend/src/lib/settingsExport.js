@@ -19,7 +19,7 @@ export function settingsSnapshot(session, state, rate, steps) {
   }))
 }
 
-export async function downloadSettings(snapshot) {
+export async function runtimeVersions() {
   let versions = null
   try {
     const res = await fetch('/api/about', { signal: AbortSignal.timeout(3000) })
@@ -29,6 +29,11 @@ export async function downloadSettings(snapshot) {
         key.endsWith('_version') || key === 'runtime'))
     }
   } catch { /* An offline engine should not prevent saving the current controls. */ }
+  return versions
+}
+
+export async function downloadSettings(snapshot) {
+  const versions = await runtimeVersions()
   const text = JSON.stringify({ ...snapshot, versions }, null, 2)
   const link = document.createElement('a')
   link.download = snapshot.recording.filename.replace(/\.[^.]+$/, '') + '-settings.json'

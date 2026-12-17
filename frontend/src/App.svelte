@@ -1548,6 +1548,7 @@ settings were restored from the last time this file was open.">
           </div>
         {:else}
           <PlotPanel
+            snapshot={() => settingsSnapshot(session, currentSettings(), effectiveFs, preprocSummary)}
             {activeTab} {plotData} {loading} {plotError}
             {preprocSummary} {filterBand} {filterResponse} {setFilterFromRange} {clearFilter}
             units={plotUnits}
