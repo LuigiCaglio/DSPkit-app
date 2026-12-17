@@ -1,6 +1,6 @@
 <script>
   import { timing, spectrumLimits } from './quality.js'
-  let { session, timeCol, orientation, headerRow, signalCols, rate, source, steps, target } = $props()
+  let { session, timeCol, orientation, headerRow, signalCols, rate, source, steps, target, review = $bindable(false) } = $props()
   let report = $state(null)
   let status = $state('')
   let candidate = $derived(timeCol >= 0 ? timeCol : session.detected?.time_col_rejected?.col ?? -1)
@@ -59,10 +59,12 @@
     return () => { clearTimeout(timer); controller.abort() }
   })
   let warn = $derived(!!report?.issues.length || timeCol < 0 || !limits || !!status || report?.n < session.n_samples)
+  $effect(() => { review = warn && !status.startsWith('Checking') })
 </script>
 
 <section aria-label="Data quality" class:warn>
-  <header>Data quality <span>{status.startsWith('Checking') ? 'Pending' : warn ? 'Review' : 'Checked'}</span></header>
+  <details class="report" open>
+  <summary>Data quality <span>{status.startsWith('Checking') ? 'Pending' : warn ? 'Review' : 'Checked'}</span></summary>
   {#if limits}
     <div class="metrics">
       <div>Output Nyquist<b>{fmt(limits.nyquist)} Hz</b></div>
@@ -97,12 +99,13 @@
   </details>
   <div class="chain">Preprocessing &middot; {steps.length || 'Off'}</div>
   {#if steps.length}<ol>{#each steps as step}<li>{step}</li>{/each}</ol>{/if}
+  </details>
 </section>
 
 <style>
-  section{margin:10px 0;padding:12px;background:var(--bg-panel);border:1px solid var(--border);border-radius:9px;color:var(--text-secondary);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-  header,.metrics{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  header,b{color:var(--text-primary);font-weight:600;font-size:14px}
+  section{margin:10px 12px;padding:12px;background:var(--bg-panel);border:1px solid var(--border);border-radius:9px;color:var(--text-secondary);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+  .metrics{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .report > summary,b{color:var(--text-primary);font-weight:600;font-size:14px}
   span{font-size:11px;color:var(--success)}
   .warn span,strong{color:var(--warning)}
   .metrics{margin:10px 0;font-size:11px;justify-content:start}
@@ -113,4 +116,6 @@
   .chain{border-top:1px solid var(--border);padding-top:8px;margin-top:9px;color:var(--text-primary)}
   ol{padding-left:18px}
   li::marker{color:var(--accent-text)}
+  .report > summary{margin:0}
+  .report > summary span{float:right}
 </style>

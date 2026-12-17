@@ -70,6 +70,35 @@ body {
   padding: 12px 0;
 }
 
+.signal-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  margin: 0 12px 6px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--bg-base);
+}
+.signal-tabs button, .quality-link {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 8px 3px;
+  color: var(--text-secondary);
+  border-radius: 6px;
+}
+.signal-tabs button:hover { color: var(--text-primary); }
+.signal-tabs [aria-selected="true"] { color: var(--accent-text); background: var(--bg-raised); }
+.signal-tabs span, .quality-link { color: var(--warning); }
+.signal-tabs span { margin-left: 5px; }
+.quality-link { margin: 0 12px; }
+.quality-link:hover { text-decoration: underline; }
+.record-pane { overflow-y: auto; min-height: 0; }
+.record-pane:not([hidden]) { display: flex; flex-direction: column; }
+.record-pane > * { flex-shrink: 0; }
+
 .main {
   display: flex;
   flex-direction: column;

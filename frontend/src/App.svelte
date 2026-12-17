@@ -35,6 +35,16 @@
   let timeCol     = $state(-1)
   let rateSource = $state('assumed')
   let fsManual    = $state(1000)
+  let fileView = $state(false)
+  let reviewQuality = $state(false)
+
+  function switchPane(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    fileView = event.key === 'End' || (event.key !== 'Home' && !fileView)
+    document.getElementById(fileView ? 'file-tab' : 'signal-tab').focus()
+  }
+
   let layoutOpen  = $state(false)   // the override panel stays shut unless needed
   let aboutOpen   = $state(false)
 
@@ -160,7 +170,7 @@
   // file" has to mean the session, not the upload that may never have happened.
   let hasFile     = $derived(file !== null || session !== null)
   let hasParsed   = $derived(session !== null)
-  let nSignals    = $derived(session ? session.n_columns : 0)
+  let nSignals    = $derived(session ? session.column_names.length - (timeCol >= 0 ? 1 : 0) : 0)
   let effectiveFs = $derived(session?.fs ?? fsManual)
   let columnNames = $derived(session?.column_names ?? [])
 
@@ -476,6 +486,7 @@
    * longer fits the file — falls back to the same defaults a fresh load gets.
    */
   function adoptSession(data) {
+    fileView = false
     saveState.flush()
     restoring = true
     session     = data
@@ -651,6 +662,7 @@
 
   /** Go back to the file picker without dropping the session on the backend. */
   function closeSession() {
+    fileView = false
     saveState.flush()
     rememberTabSession(null)
     file = null
@@ -1237,148 +1249,167 @@ settings were restored from the last time this file was open.">
 <div class="layout" class:right-open={rightOpen}>
   <!-- ── sidebar (data setup only) ── -->
   <aside class="sidebar">
-    <FileUpload
-      {hasFile}
-      {sourcePath}
-      sessionId={session?.session_id ?? null}
-      filename={session?.filename ?? file?.name}
-      onfile={onFileChosen}
-      onopen={(entry) => entry.source_path
-        ? openPath(entry.source_path)
-        : openSession(entry.session_id)}
-      onclose={closeSession}
-    />
-
-
     {#if hasParsed}
-      <!-- what the loader worked out on its own -->
-      {#if detectSummary}
-        <div class="detect-banner">
-          <div class="detect-title">Detected automatically</div>
-          <div>{detectSummary}</div>
-        </div>
-      {/if}
-
-      <!--
-        Why no time column was used. Without this a record with one dropped
-        sample is analysed at a made-up rate and looks entirely normal.
-      -->
-      {#if !session.fs && rateSource === 'assumed'}
-        <div class="reject-banner warn" role="alert">Assuming 1000 Hz. Check the sample rate in File layout before interpreting time or frequency.</div>
-      {/if}
-      {#if detectRejection}
-        <div class="reject-banner" class:warn={detectRejection.severity === 'warn'}>
-          <div class="reject-title">
-            {detectRejection.severity === 'warn' ? '⚠' : 'ℹ'}
-            {detectRejection.headline}
-          </div>
-          <div class="reject-detail">{detectRejection.detail}</div>
-          <div class="reject-detail">
-            Analysing at <strong>{fsManual} Hz</strong>{
-              rateSource === 'estimated' ? ' (this file’s median interval)' : ''
-            }. Change it under File layout.
-          </div>
-        </div>
-      {/if}
-
-      <div class="info-grid">
-        <div class="info-item">
-          <div class="label">Samples</div>
-          <div class="value">{session.n_samples.toLocaleString()}</div>
-        </div>
-        <div class="info-item">
-          <div class="label">Channels</div>
-          <div class="value">{session.n_columns}</div>
-        </div>
-        {#if session.fs}
-          <div class="info-item">
-            <div class="label">fs</div>
-            <div class="value">{session.fs.toFixed(1)} Hz</div>
-          </div>
-        {/if}
-        {#if session.duration}
-          <div class="info-item">
-            <div class="label">Duration</div>
-            <div class="value">{session.duration.toFixed(2)} s</div>
-          </div>
-        {/if}
-      </div>
-
-      <DataQuality {session} {timeCol} {orientation} {headerRow} {signalCols}
-        rate={effectiveFs} source={rateSource} steps={preprocSummary}
-        target={preproc.resampleEnabled ? preproc.targetFs : null} />
-
-      <ChannelSelect
-        columnNames={session.column_names}
-        {timeCol}
-        bind:selected={signalCols}
-        bind:units={channelUnits}
-      />
-
-      <!-- Layout overrides — only needed when detection guessed wrong -->
-      <hr />
-      <div style="padding:0 12px">
-        <button class="sidebar-btn"
-                style="padding:6px 0;width:100%;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);display:flex;justify-content:space-between"
-                onclick={() => layoutOpen = !layoutOpen}>
-          File layout
-          <span>{layoutOpen ? '▲' : '▼'}</span>
+      <div class="signal-tabs" role="tablist" aria-label="Recording">
+        <button id="signal-tab" role="tab" aria-selected={!fileView} aria-controls="signal-pane"
+          tabindex={fileView ? -1 : 0} onkeydown={switchPane} onclick={() => fileView = false}>Signal</button>
+        <button id="file-tab" role="tab" aria-selected={fileView} aria-controls="file-pane"
+          tabindex={fileView ? 0 : -1} onkeydown={switchPane} onclick={() => fileView = true}>
+          File &amp; quality{#if reviewQuality}<span aria-label="Review needed">!</span>{/if}
         </button>
       </div>
-      {#if layoutOpen && isMat}
-        <!-- A .mat file names its own axes, rate and channels, so there is no
-             layout to override — only the variables it was read from to show. -->
-        <div class="parse-opts">
-          <div class="detect-note">Read from a MATLAB file. Variables used:</div>
-          {#each Object.entries(session.detected.mat_sources ?? {}) as [role, v]}
-            <div class="field">
-              <span class="mat-role">{MAT_ROLES[role] ?? role}</span>
-              <code class="mat-var">{Array.isArray(v) ? v.join(', ') : v}</code>
+      <div id="signal-pane" class="record-pane" role="tabpanel" aria-labelledby="signal-tab" hidden={fileView}>
+        {#if reviewQuality}
+          <button class="quality-link" onclick={() => { fileView = true; document.getElementById('file-tab').focus() }}>
+            {!session.fs && rateSource === 'assumed' ? 'Assumed 1000 Hz' : 'Review data quality'} &rarr;
+          </button>
+        {/if}
+        <div class="info-grid">
+          <div class="info-item">
+            <div class="label">Samples</div>
+            <div class="value">{session.n_samples.toLocaleString()}</div>
+          </div>
+          <div class="info-item">
+            <div class="label">Channels</div>
+            <div class="value">{nSignals}</div>
+          </div>
+          {#if effectiveFs}
+            <div class="info-item">
+              <div class="label">Sample rate</div>
+              <div class="value">{Number(effectiveFs.toPrecision(6))} Hz</div>
             </div>
-          {/each}
-          {#if !session.detected.fs}
-            <div class="field">
-              <label for="fs-man">Sample rate (Hz) — not in the file</label>
-              <input id="fs-man" type="number" bind:value={fsManual} oninput={() => rateSource = 'manual'} min="0.001" step="1" />
+          {/if}
+          {#if session.duration}
+            <div class="info-item">
+              <div class="label">Duration</div>
+              <div class="value">{session.duration.toFixed(2)} s</div>
             </div>
           {/if}
         </div>
-      {:else if layoutOpen}
-        <div class="parse-opts">
-          <div class="detect-note">Only change these if the preview looks wrong.</div>
-          <div class="field">
-            <label for="orient">Orientation</label>
-            <select id="orient" bind:value={orientation} onchange={reparse}>
-              <option value="columns">Columns = signals</option>
-              <option value="rows">Rows = signals</option>
-              <option value="rows_labeled">Rows = signals, first cell is the name</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="hdr">Header row (-1 = none)</label>
-            <input id="hdr" type="number" bind:value={headerRow} min="-1" step="1"
-                   onchange={reparse} style="width:70px" />
-          </div>
-          <div class="field">
-            <label for="tcol">Time column (-1 = none)</label>
-            <select id="tcol" bind:value={timeCol} onchange={reparse}>
-              <option value={-1}>-- none --</option>
-              {#each session.column_names as name, i}
-                <option value={i}>{name}</option>
-              {/each}
-            </select>
-          </div>
-          {#if timeCol < 0}
-            <div class="field">
-              <label for="fs-man">Sample rate (Hz)</label>
-              <input id="fs-man" type="number" bind:value={fsManual} oninput={() => rateSource = 'manual'} min="0.001" step="1" />
-            </div>
-          {/if}
-        </div>
-      {/if}
 
-      <PreprocessPanel {preproc} fs={session?.fs ?? fsManual} onchange={rerunActive} />
+        <ChannelSelect
+          columnNames={session.column_names}
+          {timeCol}
+          bind:selected={signalCols}
+          bind:units={channelUnits}
+        />
+
+        <!-- Layout overrides — only needed when detection guessed wrong -->
+        <PreprocessPanel {preproc} fs={session?.fs ?? fsManual} onchange={rerunActive} />
+      </div>
     {/if}
+    <div id="file-pane" class="record-pane" role={hasParsed ? 'tabpanel' : undefined}
+      aria-labelledby={hasParsed ? 'file-tab' : undefined} hidden={hasParsed && !fileView}>
+      <FileUpload
+        {hasFile}
+        {sourcePath}
+        sessionId={session?.session_id ?? null}
+        filename={session?.filename ?? file?.name}
+        onfile={onFileChosen}
+        onopen={(entry) => entry.source_path
+          ? openPath(entry.source_path)
+          : openSession(entry.session_id)}
+        onclose={closeSession}
+      />
+
+
+      {#if hasParsed}
+        <DataQuality bind:review={reviewQuality} {session} {timeCol} {orientation} {headerRow} {signalCols}
+          rate={effectiveFs} source={rateSource} steps={preprocSummary}
+          target={preproc.resampleEnabled ? preproc.targetFs : null} />
+
+        {#if detectSummary}
+          <div class="detect-banner">
+            <div class="detect-title">Detected automatically</div>
+            <div>{detectSummary}</div>
+          </div>
+        {/if}
+
+        <!--
+          Why no time column was used. Without this a record with one dropped
+          sample is analysed at a made-up rate and looks entirely normal.
+        -->
+        {#if !session.fs && rateSource === 'assumed'}
+          <div class="reject-banner warn" role="alert">Assuming 1000 Hz. Check the sample rate in File layout before interpreting time or frequency.</div>
+        {/if}
+        {#if detectRejection}
+          <div class="reject-banner" class:warn={detectRejection.severity === 'warn'}>
+            <div class="reject-title">
+              {detectRejection.severity === 'warn' ? '⚠' : 'ℹ'}
+              {detectRejection.headline}
+            </div>
+            <div class="reject-detail">{detectRejection.detail}</div>
+            <div class="reject-detail">
+              Analysing at <strong>{fsManual} Hz</strong>{
+                rateSource === 'estimated' ? ' (this file’s median interval)' : ''
+              }. Change it under File layout.
+            </div>
+          </div>
+        {/if}
+
+        <hr />
+        <div style="padding:0 12px">
+          <button class="sidebar-btn"
+                  style="padding:6px 0;width:100%;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);display:flex;justify-content:space-between"
+                  onclick={() => layoutOpen = !layoutOpen}>
+            File layout
+            <span>{layoutOpen ? '▲' : '▼'}</span>
+          </button>
+        </div>
+        {#if layoutOpen && isMat}
+          <!-- A .mat file names its own axes, rate and channels, so there is no
+               layout to override — only the variables it was read from to show. -->
+          <div class="parse-opts">
+            <div class="detect-note">Read from a MATLAB file. Variables used:</div>
+            {#each Object.entries(session.detected.mat_sources ?? {}) as [role, v]}
+              <div class="field">
+                <span class="mat-role">{MAT_ROLES[role] ?? role}</span>
+                <code class="mat-var">{Array.isArray(v) ? v.join(', ') : v}</code>
+              </div>
+            {/each}
+            {#if !session.detected.fs}
+              <div class="field">
+                <label for="fs-man">Sample rate (Hz) — not in the file</label>
+                <input id="fs-man" type="number" bind:value={fsManual} oninput={() => rateSource = 'manual'} min="0.001" step="1" />
+              </div>
+            {/if}
+          </div>
+        {:else if layoutOpen}
+          <div class="parse-opts">
+            <div class="detect-note">Only change these if the preview looks wrong.</div>
+            <div class="field">
+              <label for="orient">Orientation</label>
+              <select id="orient" bind:value={orientation} onchange={reparse}>
+                <option value="columns">Columns = signals</option>
+                <option value="rows">Rows = signals</option>
+                <option value="rows_labeled">Rows = signals, first cell is the name</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="hdr">Header row (-1 = none)</label>
+              <input id="hdr" type="number" bind:value={headerRow} min="-1" step="1"
+                     onchange={reparse} style="width:70px" />
+            </div>
+            <div class="field">
+              <label for="tcol">Time column (-1 = none)</label>
+              <select id="tcol" bind:value={timeCol} onchange={reparse}>
+                <option value={-1}>-- none --</option>
+                {#each session.column_names as name, i}
+                  <option value={i}>{name}</option>
+                {/each}
+              </select>
+            </div>
+            {#if timeCol < 0}
+              <div class="field">
+                <label for="fs-man">Sample rate (Hz)</label>
+                <input id="fs-man" type="number" bind:value={fsManual} oninput={() => rateSource = 'manual'} min="0.001" step="1" />
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+      {/if}
+    </div>
   </aside>
 
   <!-- ── main ── -->
