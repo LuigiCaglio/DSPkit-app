@@ -12,6 +12,10 @@ const MAT4 = fileURLToPath(new URL('./src/vendor/mat4/', import.meta.url))
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [svelte(), thirdPartyNotices()],
+  // Plotly's has-hover dependency reads Node's global during dev startup.
+  optimizeDeps: {
+    esbuildOptions: { define: { global: 'globalThis' } },
+  },
   resolve: {
     alias: [
       { find: /^gl-mat4$/, replacement: MAT4 + 'index.cjs' },
