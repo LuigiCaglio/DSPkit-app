@@ -4,7 +4,7 @@ Reviewed 5e051b2. Source inspection and 212 passing Node tests. The findings bel
 
 ## Follow-up verification
 
-The original findings below describe the earlier build. The follow-up ran the Python API and Edge locally. The API passed 340 checks, including 38 synthetic signal checks in `tests/api/test_science.py`. The frontend passed 228 tests.
+The original findings below describe the earlier build. The follow-up ran the Python API and Edge locally. The API passed 342 checks, including 40 synthetic signal checks in `tests/api/test_science.py`. The frontend passed 230 tests.
 
 Resampling previously stretched timestamps to fit both endpoints. The output grid now starts at the input origin and advances by the reciprocal of the requested rate. An input endpoint between output samples is omitted. Tests cover alias suppression, filtering, spectral power and leakage, correlation lag, coherence, transfer estimates, time-frequency ridges, modal decomposition, damping and calculus operators. They exercise selected signals and parameter combinations. In particular, gain checks in the centre of a recording do not establish accuracy near padded boundaries.
 
@@ -18,6 +18,16 @@ Median warm Python timeseries request including JSON decoding, in milliseconds. 
 | 131,072 x 12 | 211.3 | 141.8 | 111.2 | 20.8 |
 
 Run `tests/api/bench_explore.py` with a dedicated local test server URL. It creates synthetic recordings on that server.
+
+### Working with intervals and peaks
+
+In **Inspect > Time series**, click **Select range** and drag horizontally. Review the source sample count, then click **Analyse range**. This changes Trim to range for all analyses. Undo and Redo work in the sidebar. Both time endpoints are included when they coincide with source samples. The stored end index is exclusive. The selection uses the original time column and requires increasing timestamps.
+
+Trimming occurs before resampling and filtering. Filters may produce new edge transients. For a preview that crops after processing, use **Link FFT + PSD** and zoom without applying a trim.
+
+In **Spectral > FFT** or **PSD**, enable **Spectral cursor**. Click A for a frequency, period and displayed value. Click B for the absolute frequency difference. A third click starts a new pair. Save measurement keeps the readout in Notes.
+
+Peak snapping finds the nearest strict local maximum within five bins. It keeps the clicked bin if there is no such peak or the display data have been thinned. Zoom in to inspect closely spaced peaks. Dashed guides mark expected multiples of A from 2x to 6x within the visible frequency range. These positions alone cannot establish that harmonics are present.
 
 ### Recording tools
 
