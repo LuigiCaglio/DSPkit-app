@@ -1,4 +1,5 @@
 <script>
+  import DataQuality from './lib/DataQuality.svelte'
   import DspkitLogo        from './lib/DspkitLogo.svelte'
   import AboutDialog       from './lib/AboutDialog.svelte'
   import FileUpload        from './lib/FileUpload.svelte'
@@ -1302,6 +1303,10 @@ settings were restored from the last time this file was open.">
           </div>
         {/if}
       </div>
+
+      <DataQuality {session} {timeCol} {orientation} {headerRow} {signalCols}
+        rate={effectiveFs} source={rateSource} steps={preprocSummary}
+        target={preproc.resampleEnabled ? preproc.targetFs : null} />
 
       <ChannelSelect
         columnNames={session.column_names}
