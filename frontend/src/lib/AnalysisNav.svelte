@@ -73,7 +73,7 @@
   </button>
 
   <div id="more-analyses" bind:this={dropdown} hidden={!open}>
-    <div class="hint">Select an analysis or star it to keep it in the bar.</div>
+    <div class="hint">Use the pushpin to keep a category in the bar.</div>
     {#each extras as cat (cat.id)}
       {@const title = descriptions[cat.id]?.[0] ?? cat.label}
       {@const pinned = pins.includes(cat.id)}
@@ -85,8 +85,12 @@
         <button class="pin" aria-label={'Pin ' + title} aria-pressed={pinned}
           title={(pinned ? 'Unpin ' : 'Pin ') + title} onclick={() => togglePin(cat.id)}>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2.5l2.93 6.05 6.66.93-4.84 4.65 1.18 6.62L12 17.6l-5.93 3.15 1.18-6.62-4.84-4.65 6.66-.93Z"
-              fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <g transform={pinned ? undefined : 'rotate(35 12 12)'} stroke="currentColor"
+              stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M7 3H17V5L15.5 6V11L19 14V15H5V14L8.5 11V6L7 5Z"
+                fill={pinned ? 'currentColor' : 'none'} />
+              <path d="M12 15V22" />
+            </g>
           </svg>
         </button>
       </div>
