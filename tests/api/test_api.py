@@ -44,6 +44,50 @@ def base_fields(sess, cols):
     )
 
 
+def test_linked_spectra(base, r):
+    import math
+    r.section("Windowed analysis and one-sided FFT scaling")
+    # Two distinct tones on an absolute time axis, then an odd-length high bin.
+    values = [2 * math.cos(2 * math.pi * (8 if i < 128 else 24) * i / 128)
+              for i in range(256)]
+    values += [3 * math.cos(2 * math.pi * 32 * i / 65) for i in range(65)]
+    values += [4 + (-1)**i * 3 for i in range(64)]
+    raw = ("time,x\n" + "".join(f"{7+i/128},{x}\n" for i,x in enumerate(values))).encode()
+    st, session = post(base, "/api/session/create", {}, {"file": ("tones.csv", raw)})
+    r.check(st == 200, "create nonzero-origin test recording")
+    if st != 200:
+        return
+    fields = base_fields(session, [1])
+
+    def spectrum(kind, i, n, extra="", **options):
+        url = (f"/api/spectral/{kind}?analysis_start={7+i/128}"
+               f"&analysis_end={7+(i+n-1)/128}" + extra)
+        status, data = post(base, url, dict(fields, **options))
+        r.check(status == 200, f"{kind} selected samples {i} to {i+n-1}", str(data)[:80])
+        return data
+
+    for start, freq in [(0, 8), (128, 24)]:
+        fft = spectrum("fft", start, 128, window="hann")
+        amp = fft["signals"][0]["amplitude"]
+        r.check(len(amp) == 65 and abs(amp[freq]-2) < 1e-8, f"{freq} Hz amplitude 2")
+        psd = spectrum("psd", start, 128, nperseg=64, window="hann")
+        power = psd["signals"][0]["Pxx"]
+        r.check(psd["freqs"][power.index(max(power))] == freq and
+                abs(sum(power)*2-2) < 1e-8, "Welch peak and integrated power agree")
+    odd = spectrum("fft", 256, 65, window="boxcar")["signals"][0]["amplitude"]
+    r.check(abs(odd[-1]-3) < 1e-8, "odd final bin has a negative-frequency partner")
+    even = spectrum("fft", 321, 64, window="boxcar", scaling="rms")["signals"][0]["amplitude"]
+    r.check(abs(even[0]-4) < 1e-8 and abs(even[-1]-3) < 1e-8, "DC and Nyquist RMS")
+    # Filtering must precede selection. Compare to the exact full-record output.
+    _, wave = post(base, "/api/signal/timeseries?lp_cutoff=16", fields)
+    filtered = wave["signals"][0]["signal_proc"][96:160]
+    actual = spectrum("fft", 96, 64, "&lp_cutoff=16", window="boxcar")
+    r.check(abs(actual["signals"][0]["amplitude"][0]-abs(sum(filtered)/64)) < 1e-9,
+            "no new filter transients at selection edges")
+    st, _ = post(base, "/api/spectral/fft?analysis_start=7&analysis_end=7.01", fields)
+    r.check(st == 422, "tiny selection rejected")
+
+
 def test_overview(base, sess, r):
     """The three calls the Overview tab composes on load."""
     r.section("Overview composes three endpoints")
@@ -1009,6 +1053,7 @@ def main(base):
     r = Results()
     print(f"API tests against {base}")
     sess = make_session(base, r)
+    test_linked_spectra(base, r)
     test_overview(base, sess, r)
     test_fft_zoom_window(base, sess, r)
     test_zoom_windows(base, sess, r)

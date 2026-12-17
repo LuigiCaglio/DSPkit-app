@@ -1180,6 +1180,8 @@ class PreprocParams:
 
     def __init__(
         self,
+        analysis_start: Optional[float] = Query(None),
+        analysis_end: Optional[float] = Query(None),
         win_start: Optional[float] = Query(None),
         win_end: Optional[float] = Query(None),
         win_unit: str = Query("samples"),           # "samples" | "time"
@@ -1200,6 +1202,8 @@ class PreprocParams:
         calculus_taper: float = Query(0.0),   # fraction tapered at each end
         target_fs: Optional[float] = Query(None),
     ):
+        self.analysis_start = analysis_start
+        self.analysis_end = analysis_end
         self.win_start = win_start
         self.win_end = win_end
         self.win_unit = win_unit
@@ -1312,6 +1316,16 @@ def apply_preprocessing(
         times = t_new
         fs    = float(pp.target_fs)
 
+    # Select the actual displayed samples after filtering and resampling.
+    # Applying a trim first would create artificial filter edges on every zoom.
+    if pp.analysis_start is not None or pp.analysis_end is not None:
+        if not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0):
+            raise ValueError("Selected spectra need increasing timestamps.")
+        start = 0 if pp.analysis_start is None else int(np.searchsorted(times, pp.analysis_start))
+        stop = len(times) if pp.analysis_end is None else int(np.searchsorted(times, pp.analysis_end, side="right"))
+        if stop - start < 4:
+            raise ValueError("Select at least four processed samples.")
+        x, times = x[start:stop].copy(), times[start:stop].copy()
     return x, fs, times
 
 
@@ -1999,9 +2013,8 @@ def _fft_spectra(parsed, cols, time_col, fs, pp, window, scaling):
         win = get_window(window, n)
         X = np.fft.rfft(x * win)
         amp = np.abs(X) * (n / win.sum()) / n
-        amp[1:-1] *= 2.0
-        if scaling == "rms":
-            amp /= np.sqrt(2.0)
+        # Only bins with a negative-frequency partner get scaled.
+        amp[1:(n + 1) // 2] *= np.sqrt(2.0) if scaling == "rms" else 2.0
         if freqs is None:
             freqs = np.fft.rfftfreq(n, d=1.0 / fs_)
         names.append(parsed["column_names"][col])
