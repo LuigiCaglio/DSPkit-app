@@ -768,6 +768,9 @@
     URL.revokeObjectURL(a.href)
   }
 
+  import { completeGrid } from './exportCheck.js'
+  let csvError = $state('')
+  $effect(() => { plotData; csvError = '' })
   let exporting = $state(false)
 
   /**
@@ -782,14 +785,21 @@
    */
   async function exportCsv(tab = activeTab, d = single, name = `${activeTab}.csv`) {
     if (!d || exporting) return
+    csvError = ''
     let full = d
     if (d.decimated && fetchFullData) {
       exporting = true
       try {
-        full = (await fetchFullData()) ?? d
+        full = await fetchFullData()
+      } catch {
+        full = null
       } finally {
         exporting = false
       }
+    }
+    if (!full || full.decimated) {
+      csvError = 'CSV not saved. Full resolution unavailable. Retry the analysis and export again.'
+      return
     }
     const built = csvFor(tab, full)
     if (!built) return
@@ -806,21 +816,32 @@
   async function exportGridCsv() {
     const usable = gridSpecs.filter((_, i) => grid[i].data)
     if (!usable.length || exporting) return
-    let cells = grid
+    csvError = ''
+    const original = grid
+    const tab = activeTab
+    let cells = original
     if (grid.some(c => c.data?.decimated) && fetchFullGrid) {
       exporting = true
       try {
-        cells = (await fetchFullGrid()) ?? grid
+        cells = await fetchFullGrid()
+      } catch {
+        cells = null
       } finally {
         exporting = false
       }
     }
+    if (original !== grid || tab !== activeTab || !completeGrid(original, cells)) {
+      csvError = 'CSV not saved. Full data required for every channel. Retry the analysis and export again.'
+      return
+    }
     let headers = null
     const rows = []
     for (const cell of cells) {
-      if (!cell.data) continue
-      const built = csvFor(activeTab, cell.data)
-      if (!built) continue
+      const built = csvFor(tab, cell.data)
+      if (!built) {
+        csvError = 'CSV unavailable for ' + cell.name
+        return
+      }
       if (!headers) headers = ['channel', ...built[0]]
       for (const r of built[1]) rows.push([cell.name, ...r])
     }
@@ -871,6 +892,7 @@
 
 <div class="plot-wrap">
 
+  {#if csvError}<div role="alert" class="ov-fail">{csvError}</div>{/if}
   <!-- toolbar -->
   {#if plotData}
     <div class="plot-toolbar">
