@@ -4,7 +4,7 @@ Reviewed 5e051b2. Source inspection and 212 passing Node tests. The findings bel
 
 ## Follow-up verification
 
-The original findings below describe the earlier build. The follow-up ran the Python API and Edge locally. The API passed 342 checks, including 40 synthetic signal checks in `tests/api/test_science.py`. The frontend passed 230 tests.
+The original findings below describe the earlier build. The follow-up ran the Python API and Edge locally. The API passed 342 checks, including 40 synthetic signal checks in `tests/api/test_science.py`. The frontend passed 233 tests.
 
 Resampling previously stretched timestamps to fit both endpoints. The output grid now starts at the input origin and advances by the reciprocal of the requested rate. An input endpoint between output samples is omitted. Tests cover alias suppression, filtering, spectral power and leakage, correlation lag, coherence, transfer estimates, time-frequency ridges, modal decomposition, damping and calculus operators. They exercise selected signals and parameter combinations. In particular, gain checks in the centre of a recording do not establish accuracy near padded boundaries.
 
