@@ -34,6 +34,7 @@
   let {
     activeTab, dualSignal, columnNames = [], selected = [],
     focusChannel = $bindable(null), pairX = $bindable(null), pairY = $bindable(null),
+    splitView = $bindable(false),
     loading, plotError, runAnalysis, runOverview, runPairOverlay, runExplorer,
     checkSegments = null,
     lastBandSweep = [],
@@ -63,7 +64,7 @@
   {:else if activeTab === 'datatable'}
     <div class="status">The raw values as parsed. Use "File layout" in the sidebar if a column looks wrong.</div>
   {:else if activeTab === 'timeseries'}
-    <TimeseriesControls {autoRun} {loading} {runAnalysis} />
+    <TimeseriesControls bind:splitView {autoRun} {loading} {runAnalysis} />
   {:else if activeTab === 'fft'}
     <FftControls {autoRun} {loading} {runAnalysis} />
   {:else if activeTab === 'psd'}

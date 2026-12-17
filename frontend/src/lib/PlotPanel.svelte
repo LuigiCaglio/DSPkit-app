@@ -28,7 +28,7 @@
   import { withUnit, psdUnit, csdUnit, squared, product } from './units.js'
 
   let {
-    activeTab, plotData, loading, plotError, snapshot,
+    activeTab, plotData, loading, plotError, snapshot, splitView = false,
     preprocSummary = [], filterBand = null, filterResponse = null,
     setFilterFromRange = null, clearFilter = null,
     units = {},
@@ -607,7 +607,6 @@
   let uirev = $derived(JSON.stringify(
     [dataKey, activeCategory, activeTab, yLogScale, normalizeSignals, units]))
 
-  let splitView = $state(false)
   let measuring = $state(false)
   let markers = $state([])
   let note = $state('')
@@ -950,10 +949,8 @@
         title="Save displayed 2D plots and current settings as a printable HTML report">
         {reporting ? 'Saving...' : 'Report'}
       </button>
-      {#if canSplit}
-        <label title="Original above, processed below. Shared time axis, separate vertical scales.">
-          <input type="checkbox" bind:checked={splitView} /> Compare
-        </label>
+      {#if activeTab === 'timeseries' && splitView && !canSplit && !loading && !plotError}
+        <span role="status">To compare, apply a filter, detrend or resample. Trimming alone keeps values unchanged.</span>
       {/if}
       {#if canMeasure}
         <button class="btn-ghost" aria-pressed={measuring} onclick={() => measuring = !measuring}>

@@ -105,6 +105,7 @@
 
   // ── navigation state ───────────────────────────────────────────────────────
   let activeCategory = $state('inspect')
+  let splitView = $state(false)
   let activeTab = $state('timeseries')
   let plotData  = $state(null)
   let plotError = $state(null)
@@ -535,6 +536,7 @@
    */
   function adoptSession(data) {
     fileView = false
+    splitView = false
     saveState.flush()
     importNotice = ''
     restoring = true
@@ -702,6 +704,7 @@
   /** Go back to the file picker without dropping the session on the backend. */
   function closeSession() {
     fileView = false
+    splitView = false
     saveState.flush()
     rememberTabSession(null)
     file = null
@@ -1492,6 +1495,7 @@ settings were restored from the last time this file was open.">
       <!-- Controls -->
       {#key settingsRevision}
       <AnalysisPanel
+        bind:splitView
         lastBandSweep={plotData?.band_sweep ?? []}
         {activeTab}
         {dualSignal}
@@ -1548,6 +1552,7 @@ settings were restored from the last time this file was open.">
           </div>
         {:else}
           <PlotPanel
+            {splitView}
             snapshot={() => settingsSnapshot(session, currentSettings(), effectiveFs, preprocSummary)}
             {activeTab} {plotData} {loading} {plotError}
             {preprocSummary} {filterBand} {filterResponse} {setFilterFromRange} {clearFilter}
