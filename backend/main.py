@@ -1203,7 +1203,25 @@ class PreprocParams:
         calculus_lp: Optional[float] = Query(None),
         calculus_taper: float = Query(0.0),   # fraction tapered at each end
         target_fs: Optional[float] = Query(None),
+        # High-pass and low-pass designed from an attenuation target instead of
+        # a cutoff and order. In "target" mode the cutoff is ignored.
+        hp_mode: str = Query("cutoff"),             # "cutoff" | "target"
+        hp_pass: Optional[float] = Query(None),
+        hp_stop: Optional[float] = Query(None),
+        hp_loss: float = Query(1.0),
+        hp_atten: float = Query(60.0),
+        hp_family: str = Query("butter"),
+        lp_mode: str = Query("cutoff"),
+        lp_pass: Optional[float] = Query(None),
+        lp_stop: Optional[float] = Query(None),
+        lp_loss: float = Query(1.0),
+        lp_atten: float = Query(60.0),
+        lp_family: str = Query("butter"),
     ):
+        self.hp_mode, self.hp_pass, self.hp_stop = hp_mode, hp_pass, hp_stop
+        self.hp_loss, self.hp_atten, self.hp_family = hp_loss, hp_atten, hp_family
+        self.lp_mode, self.lp_pass, self.lp_stop = lp_mode, lp_pass, lp_stop
+        self.lp_loss, self.lp_atten, self.lp_family = lp_loss, lp_atten, lp_family
         self.analysis_start = analysis_start
         self.analysis_end = analysis_end
         self.win_start = win_start
@@ -1222,6 +1240,33 @@ class PreprocParams:
         self.calculus_lp = calculus_lp
         self.calculus_taper = calculus_taper
         self.target_fs = target_fs
+
+
+def filter_step_on(pp: "PreprocParams", step: str) -> bool:
+    """Whether the high-pass ("hp") or low-pass ("lp") step has what it needs."""
+    if getattr(pp, step + "_mode") == "target":
+        return getattr(pp, step + "_pass") is not None and getattr(pp, step + "_stop") is not None
+    cutoff = getattr(pp, step + "_cutoff")
+    return cutoff is not None and cutoff > 0
+
+
+def target_design(pp: "PreprocParams", step: str, fs: float) -> dsp.FilterDesign:
+    """The design behind a preprocessing step in "target" mode."""
+    return dsp.design_filter(
+        "highpass" if step == "hp" else "lowpass", fs,
+        getattr(pp, step + "_pass"), getattr(pp, step + "_stop"),
+        getattr(pp, step + "_loss"), getattr(pp, step + "_atten"),
+        getattr(pp, step + "_family"), pp.zero_phase)
+
+
+def design_summary(d: dsp.FilterDesign) -> dict:
+    """What a design is and what it achieves, for the UI and reports."""
+    return {"kind": d.kind, "family": d.family, "order": d.order, "poles": d.poles,
+            "passes": d.passes, "zero_phase": d.zero_phase,
+            "passband": list(d.passband), "stopband": list(d.stopband),
+            "passband_loss": d.passband_loss, "stopband_atten": d.stopband_atten,
+            "passband_db": list(d.passband_db), "stopband_db": list(d.stopband_db),
+            "warning": d.warning}
 
 
 def anti_alias_cutoff(target_fs: float) -> float:
@@ -1276,12 +1321,18 @@ def apply_preprocessing(
         x = dsp.notch(x, fs, pp.notch_freq, q=pp.notch_q, zero_phase=pp.zero_phase)
 
     # 4. High-pass filter
-    if pp.hp_cutoff is not None and pp.hp_cutoff > 0:
-        x = dsp.highpass(x, fs, pp.hp_cutoff, order=pp.hp_order, zero_phase=pp.zero_phase)
+    if filter_step_on(pp, "hp"):
+        if pp.hp_mode == "target":
+            x = target_design(pp, "hp", fs).apply(x)
+        else:
+            x = dsp.highpass(x, fs, pp.hp_cutoff, order=pp.hp_order, zero_phase=pp.zero_phase)
 
     # 5. Low-pass filter
-    if pp.lp_cutoff is not None and pp.lp_cutoff > 0:
-        x = dsp.lowpass(x, fs, pp.lp_cutoff, order=pp.lp_order, zero_phase=pp.zero_phase)
+    if filter_step_on(pp, "lp"):
+        if pp.lp_mode == "target":
+            x = target_design(pp, "lp", fs).apply(x)
+        else:
+            x = dsp.lowpass(x, fs, pp.lp_cutoff, order=pp.lp_order, zero_phase=pp.zero_phase)
 
     # 6. Integrate or differentiate.
     #
@@ -1925,7 +1976,8 @@ def signal_timeseries(
         # the processed trace.
         changes_values = any(v is not None for v in [
             pp.detrend_order, pp.hp_cutoff, pp.lp_cutoff, pp.notch_freq, pp.target_fs,
-        ]) or bool(pp.calculus_order)
+        ]) or bool(pp.calculus_order) or any(
+            getattr(pp, k + "_mode") == "target" and filter_step_on(pp, k) for k in ("hp", "lp"))
         preprocessed = trimmed or changes_values
         want_raw = bool(include_raw) and changes_values
         process = preprocessed or pp.analysis_start is not None or pp.analysis_end is not None
@@ -2507,6 +2559,14 @@ def filter_apply(
     max_points: int = Form(DEFAULT_MAX_POINTS),
     view_start: Optional[float] = Form(None),   # the visible window, x-axis units
     view_end: Optional[float] = Form(None),
+    design: str = Form("cutoff"),               # "cutoff" | "target"
+    pass_edge: Optional[float] = Form(None),
+    pass_edge2: Optional[float] = Form(None),
+    stop_edge: Optional[float] = Form(None),
+    stop_edge2: Optional[float] = Form(None),
+    pass_loss: float = Form(1.0),
+    stop_atten: float = Form(60.0),
+    family: str = Form("butter"),
     pp: PreprocParams = Depends(),
 ):
     try:
@@ -2514,7 +2574,13 @@ def filter_apply(
         x, fs_, t = get_preprocessed(parsed, time_col, signal_col, fs, pp)
 
         ft = filter_type.lower()
-        if ft == "lowpass":
+        designed = None
+        if design == "target" and ft != "notch":
+            designed = dsp.design_filter(
+                ft, fs_, _edge_pair(pass_edge, pass_edge2), _edge_pair(stop_edge, stop_edge2),
+                pass_loss, stop_atten, family, zero_phase)
+            y = designed.apply(x)
+        elif ft == "lowpass":
             if cutoff is None: raise ValueError("A low-pass filter needs a cutoff frequency.")
             y = dsp.lowpass(x, fs_, cutoff, order=order, zero_phase=zero_phase)
         elif ft == "highpass":
@@ -2539,7 +2605,47 @@ def filter_apply(
         return {"times": to_list(t_d), "signal_raw": to_list(x_d),
                 "signal_filtered": to_list(y_d),
                 "n_total": len(t), "decimated": bool(dec),
-                "view": None if view_start is None and view_end is None else [view_start, view_end],}
+                "view": None if view_start is None and view_end is None else [view_start, view_end],
+                **({"design": design_summary(designed)} if designed else {}),}
+    except HTTPException:
+        raise
+    except (ValueError, TypeError, ImportError, AttributeError, KeyError) as e:
+        raise HTTPException(status_code=422, detail=friendly_error(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=friendly_error(e, unexpected=True))
+
+
+def _edge_pair(first: Optional[float], second: Optional[float]) -> list:
+    """The edges that were given; design_filter says if the count is wrong."""
+    return [v for v in (first, second) if v is not None]
+
+
+@app.post("/api/filter/design")
+def filter_design(
+    fs: float = Form(...),
+    kind: str = Form(...),
+    pass_edge: Optional[float] = Form(None),
+    pass_edge2: Optional[float] = Form(None),
+    stop_edge: Optional[float] = Form(None),
+    stop_edge2: Optional[float] = Form(None),
+    pass_loss: float = Form(1.0),
+    stop_atten: float = Form(60.0),
+    family: str = Form("butter"),
+    zero_phase: bool = Form(True),
+    n_points: int = Form(1024),
+):
+    """Design a filter from an attenuation target and return its total response."""
+    try:
+        d = dsp.design_filter(kind, fs, _edge_pair(pass_edge, pass_edge2),
+                              _edge_pair(stop_edge, stop_edge2), pass_loss, stop_atten,
+                              family, zero_phase)
+        nyq = d.fs / 2.0
+        grid = np.linspace(0.0, nyq, max(16, min(n_points, 8192)))
+        # The edges themselves are on the curve, so a narrow transition is
+        # never drawn as if it missed them.
+        freqs = np.union1d(grid, np.array(d.passband + d.stopband))
+        return {**design_summary(d), "freqs": to_list(freqs),
+                "response_db": to_list(d.response_db(freqs))}
     except HTTPException:
         raise
     except (ValueError, TypeError, ImportError, AttributeError, KeyError) as e:
@@ -2559,6 +2665,18 @@ async def filter_response(
     notch_q: float = Form(30.0),
     zero_phase: bool = Form(True),
     n_points: int = Form(512),
+    hp_mode: str = Form("cutoff"),
+    hp_pass: Optional[float] = Form(None),
+    hp_stop: Optional[float] = Form(None),
+    hp_loss: float = Form(1.0),
+    hp_atten: float = Form(60.0),
+    hp_family: str = Form("butter"),
+    lp_mode: str = Form("cutoff"),
+    lp_pass: Optional[float] = Form(None),
+    lp_stop: Optional[float] = Form(None),
+    lp_loss: float = Form(1.0),
+    lp_atten: float = Form(60.0),
+    lp_family: str = Form("butter"),
 ):
     """
     Magnitude response of the preprocessing filter chain, for overlaying on a
@@ -2580,10 +2698,19 @@ async def filter_response(
         mag = np.ones_like(w)
         stages = []
 
-        if hp_cutoff is not None and 0 < hp_cutoff < nyq:
-            stages.append(_sig.butter(hp_order, hp_cutoff, btype="high", fs=fs, output="sos"))
-        if lp_cutoff is not None and 0 < lp_cutoff < nyq:
-            stages.append(_sig.butter(lp_order, lp_cutoff, btype="low", fs=fs, output="sos"))
+        orders = {"hp": hp_order, "lp": lp_order}
+        for step, kind, mode, cutoff, order, edges, rest in (
+            ("hp", "highpass", hp_mode, hp_cutoff, hp_order, (hp_pass, hp_stop), (hp_loss, hp_atten, hp_family)),
+            ("lp", "lowpass", lp_mode, lp_cutoff, lp_order, (lp_pass, lp_stop), (lp_loss, lp_atten, lp_family)),
+        ):
+            if mode == "target":
+                if edges[0] is None or edges[1] is None:
+                    continue
+                d = dsp.design_filter(kind, fs, *edges, *rest, zero_phase)
+                stages.append(d.sos)
+                orders[step] = d.order
+            elif cutoff is not None and 0 < cutoff < nyq:
+                stages.append(_sig.butter(order, cutoff, btype=kind, fs=fs, output="sos"))
         for sos in stages:
             _, h = _sig.sosfreqz(sos, worN=w, fs=fs)
             mag *= np.abs(h)
@@ -2613,8 +2740,8 @@ async def filter_response(
             "zero_phase": zero_phase,
             "minus3db": crossings[:4],
             "effective_order": {
-                "hp": hp_order * (2 if zero_phase else 1),
-                "lp": lp_order * (2 if zero_phase else 1),
+                "hp": orders["hp"] * (2 if zero_phase else 1),
+                "lp": orders["lp"] * (2 if zero_phase else 1),
             },
         }
     except HTTPException:

@@ -116,6 +116,50 @@ def main(base):
     decay = call("response/log_decrement",signal_cols="[6]",signal_col=6,n_peaks=10)
     close("log decrement, 2% damping",decay["zeta"],0.02,0.0002)
     close("undamped natural frequency",decay["fn"],16,0.03)
+    # Filters designed from an attenuation target. Column 5 is one tone at
+    # 16 Hz plus one at 80 Hz: a design must keep the one in its passband
+    # within the allowed loss and push the other below the target, both in the
+    # reported response and in the filtered samples themselves.
+    def tones_db(y):
+        mid = slice(n//4, 3*n//4)
+        return [20*np.log10(max(abs(2*np.dot(np.asarray(y)[mid], np.exp(-2j*np.pi*hz*t[mid]))/(n//2)), 1e-12))
+                for hz in (16, 80)]
+
+    targets = {
+        "lowpass":  (dict(pass_edge=20, stop_edge=60), (0, 1)),
+        "highpass": (dict(pass_edge=70, stop_edge=30), (1, 0)),
+        "bandpass": (dict(pass_edge=12, pass_edge2=24, stop_edge=6, stop_edge2=48), (0, 1)),
+        "bandstop": (dict(pass_edge=50, pass_edge2=110, stop_edge=75, stop_edge2=85), (0, 1)),
+    }
+    for kind, (edges, (kept, removed)) in targets.items():
+        for family in ("butter", "cheby1", "cheby2", "ellip"):
+            out = call("filter/apply", signal_col=5, filter_type=kind, design="target",
+                       family=family, pass_loss=1, stop_atten=60, max_points=0, **edges)
+            db = tones_db(out["signal_filtered"])
+            info = out["design"]
+            r.check(-1.02 <= db[kept] <= 0.01 and db[removed] <= -59.9
+                    and min(info["passband_db"]) >= -1.01 and max(info["stopband_db"]) <= -59.99,
+                    f"{kind} {family} meets its target on a signal",
+                    f"kept {db[kept]:.3f} dB, removed {db[removed]:.1f} dB, order {info['order']}")
+
+    edges = dict(pass_edge=20, stop_edge=60)
+    for zero_phase in ("true", "false"):
+        d = call("filter/design", fs=fs, kind="lowpass", family="butter", pass_loss=3,
+                 stop_atten=40, zero_phase=zero_phase, **edges)
+        at = lambda hz: d["response_db"][d["freqs"].index(hz)]
+        r.check(-3.01 <= at(20) <= -2 and at(60) <= -39.99,
+                f"total response at both edges, zero_phase={zero_phase}",
+                f"{at(20):.3f} dB and {at(60):.1f} dB over {d['passes']} pass(es)")
+
+    chain = ("lp_mode=target&lp_pass=20&lp_stop=60&lp_loss=1&lp_atten=60&lp_family=ellip"
+             "&hp_mode=target&hp_pass=8&hp_stop=2&hp_loss=1&hp_atten=40")
+    db = tones_db(wave(chain, 5)["signals"][0]["signal_proc"])
+    r.check(-2.02 <= db[0] <= 0.01 and db[1] <= -59.9, "preprocessing applies both target steps",
+            f"16 Hz {db[0]:.3f} dB, 80 Hz {db[1]:.1f} dB")
+    status, out = post(base, "/api/filter/apply", {**fields, "signal_col": 5, "filter_type": "lowpass",
+                       "design": "target", "pass_edge": 20, "stop_edge": 20.2, "stop_atten": 90})
+    r.check(status == 422 and "more than 50 poles" in out.get("detail", ""), "impractical target is refused")
+
     return r.report()
 
 
