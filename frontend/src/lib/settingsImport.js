@@ -1,5 +1,6 @@
 import { applyState, defaultPreproc } from './sessionState.js'
 import { ALL_CHANNELS } from './analyses.js'
+import { FAMILIES } from './filterTarget.js'
 
 export function readSettings(text, session, timeCol, rate, categories) {
   const doc = JSON.parse(text, (key, value) => {
@@ -8,10 +9,10 @@ export function readSettings(text, session, timeCol, rate, categories) {
     return value
   })
   const { recording: rec, settings: state } = doc
-  if (doc.format !== 'DSPkit settings v1' || !Array.isArray(rec?.columns) ||
+  if (!['DSPkit settings v1', 'DSPkit settings v2'].includes(doc.format) || !Array.isArray(rec?.columns) ||
       !Array.isArray(state?.signalCols) || !state.preproc ||
       !categories.some(c => c.id === state.activeCategory && c.tabs.some(t => t.id === state.activeTab)))
-    throw Error('Choose a DSPkit settings v1 JSON file.')
+    throw Error('Choose a DSPkit settings JSON file.')
   const names = session.column_names
   function map(i) {
     const name = rec.columns[i]
@@ -29,6 +30,8 @@ export function readSettings(text, session, timeCol, rate, categories) {
   for (const [k,v] of Object.entries(state.preproc)) {
     if (!Object.hasOwn(p,k)) continue
     const ok = k === 'winUnit' ? ['time','samples'].includes(v)
+      : k.endsWith('Mode') ? ['cutoff','target'].includes(v)
+      : k.endsWith('Family') ? FAMILIES.some(f => f[0] === v)
       : typeof p[k] === 'boolean' ? typeof v === 'boolean' : v == null || Number.isFinite(v)
     if (!ok) throw Error('Invalid preprocessing setting: ' + k)
     p[k] = v
@@ -38,7 +41,10 @@ export function readSettings(text, session, timeCol, rate, categories) {
       p.calculusTaper < 0 || p.calculusTaper > 0.2 || (p.notchEnabled && !(p.notchQ > 0)))
     throw Error('Invalid filter, detrend or calculus settings.')
   if (!(rate > 0)) throw Error('Set a valid sample rate first.')
-  for (const [enabled, hz] of [[p.hpEnabled,p.hpCutoff],[p.lpEnabled,p.lpCutoff],
+  const cut = k => p[k + 'Enabled'] && p[k + 'Mode'] === 'cutoff'
+  const target = k => p[k + 'Enabled'] && p[k + 'Mode'] === 'target'
+  for (const [enabled, hz] of [[cut('hp'),p.hpCutoff],[cut('lp'),p.lpCutoff],
+      [target('hp'),p.hpPass],[target('hp'),p.hpStop],[target('lp'),p.lpPass],[target('lp'),p.lpStop],
       [p.notchEnabled,p.notchFreq],[p.calculusEnabled,p.calculusHp],[p.calculusEnabled,p.calculusLp]]) {
     if (enabled && hz != null && (hz < 0 || hz >= rate/2))
       throw Error('A filter frequency is outside the recording bandwidth.')

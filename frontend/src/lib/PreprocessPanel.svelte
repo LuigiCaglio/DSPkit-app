@@ -1,4 +1,10 @@
 <script>
+  import TargetFields from './TargetFields.svelte'
+  import DesignReadout from './DesignReadout.svelte'
+  import { preprocSpec, isTarget } from './filterTarget.js'
+
+  const keysFor = k => ({ family: k + 'Family', passEdge: k + 'Pass', stopEdge: k + 'Stop',
+                          loss: k + 'Loss', atten: k + 'Atten' })
   let { canUndo, canRedo, bypass, toggleBypass, moveChain, preproc, fs = null, onchange = null } = $props()
   let open = $state(true)
 
@@ -8,6 +14,13 @@
   let effOrder = $derived(preproc.zeroPhase ? 2 : 1)
 
   const ORDERS = [2, 3, 4, 5, 6, 8]
+
+  // The anti-alias filter runs after these steps, at 0.4 x the new rate.
+  const resampleCuts = edge => preproc.resampleEnabled && preproc.targetFs && fs &&
+    preproc.targetFs < fs && edge > 0.4 * preproc.targetFs
+  // Which cutoff filter the zero-phase note can quote an effective order for.
+  let noted = $derived(preproc.hpEnabled && !isTarget(preproc, 'hp') ? preproc.hpOrder
+    : preproc.lpEnabled && !isTarget(preproc, 'lp') ? preproc.lpOrder : null)
 
   /** Re-run the current analysis when a setting actually changes. */
   const touched = () => queueMicrotask(() => onchange?.(true))
@@ -153,6 +166,19 @@
         {@render help('hp', 'High-pass filter', 'Reduce frequencies below the cutoff, such as slow sensor drift.')}
       </div>
       {#if preproc.hpEnabled}
+        <select aria-label="High-pass design" bind:value={preproc.hpMode} onchange={touched}
+                style="width:100%;font-size:11px;padding:3px 5px;margin-bottom:5px">
+          <option value="cutoff">Cutoff and order</option>
+          <option value="target">Attenuation target</option>
+        </select>
+      {/if}
+      {#if preproc.hpEnabled && preproc.hpMode === 'target'}
+        <TargetFields values={preproc} keys={keysFor('hp')} idPrefix="hp-" zeroPhase={preproc.zeroPhase} onchange={touched} />
+        <DesignReadout spec={preprocSpec(preproc, 'hp')} {fs} />
+        {#if resampleCuts(preproc.hpPass)}
+          <div class="detect-note">Resampling low-passes at {+(0.4 * preproc.targetFs).toFixed(2)} Hz, which removes part of this passband.</div>
+        {/if}
+      {:else if preproc.hpEnabled}
         <div style="display:flex;align-items:center;gap:6px">
           <input type="number" bind:value={preproc.hpCutoff} onchange={touched}
                  min="0.01" step="1" placeholder="cutoff" style="width:72px;font-size:12px" />
@@ -173,6 +199,19 @@
         {@render help('lp', 'Low-pass filter', 'Reduce frequencies above the cutoff to suppress high-frequency noise.')}
       </div>
       {#if preproc.lpEnabled}
+        <select aria-label="Low-pass design" bind:value={preproc.lpMode} onchange={touched}
+                style="width:100%;font-size:11px;padding:3px 5px;margin-bottom:5px">
+          <option value="cutoff">Cutoff and order</option>
+          <option value="target">Attenuation target</option>
+        </select>
+      {/if}
+      {#if preproc.lpEnabled && preproc.lpMode === 'target'}
+        <TargetFields values={preproc} keys={keysFor('lp')} idPrefix="lp-" zeroPhase={preproc.zeroPhase} onchange={touched} />
+        <DesignReadout spec={preprocSpec(preproc, 'lp')} {fs} />
+        {#if resampleCuts(preproc.lpPass)}
+          <div class="detect-note">Resampling low-passes at {+(0.4 * preproc.targetFs).toFixed(2)} Hz, which removes part of this passband.</div>
+        {/if}
+      {:else if preproc.lpEnabled}
         <div style="display:flex;align-items:center;gap:6px">
           <input type="number" bind:value={preproc.lpCutoff} onchange={touched}
                  min="0.01" step="1" placeholder="cutoff" style="width:72px;font-size:12px" />
@@ -217,9 +256,10 @@
       <div style="font-size:10.5px;color:var(--text-muted);line-height:1.4">
         {#if preproc.zeroPhase}
           No phase distortion or time shift — right for offline analysis.
-          Applied twice, so the effective order is
-          {preproc.hpEnabled ? preproc.hpOrder * effOrder : preproc.lpOrder * effOrder}
-          and −3 dB sits inside the cutoff.
+          {#if noted !== null}
+            Applied twice, so the effective order is {noted * effOrder}
+            and −3 dB sits inside the cutoff.
+          {/if}
         {:else}
           Causal (single pass) — matches real-time behaviour, but delays the
           signal and distorts phase.

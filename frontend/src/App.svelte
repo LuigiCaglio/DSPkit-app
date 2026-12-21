@@ -232,6 +232,7 @@
   let hasParsed   = $derived(session !== null)
   let nSignals    = $derived(session ? session.column_names.length - (timeCol >= 0 ? 1 : 0) : 0)
   let effectiveFs = $derived(session?.fs ?? fsManual)
+  import { isTarget, preprocSpec, requestDesign, stepOn, stepParams, stepText } from './lib/filterTarget.js'
   import { channels, ordered } from './lib/channels.js'
   let rows = $state([])
   let annotations = $state([])
@@ -273,13 +274,13 @@
     if (preproc.notchEnabled && preproc.notchFreq) {
       bits.push(`notch ${preproc.notchFreq} Hz (Q ${preproc.notchQ})`)
     }
-    if (preproc.hpEnabled && preproc.hpCutoff) {
-      bits.push(`high-pass ${preproc.hpCutoff} Hz (order ${preproc.hpOrder})`)
+    for (const [step, name] of [['hp', 'high-pass'], ['lp', 'low-pass']]) {
+      if (!stepOn(preproc, step)) continue
+      bits.push(isTarget(preproc, step)
+        ? stepText(preproc, step, preprocDesigns[step])
+        : `${name} ${preproc[step + 'Cutoff']} Hz (order ${preproc[step + 'Order']})`)
     }
-    if (preproc.lpEnabled && preproc.lpCutoff) {
-      bits.push(`low-pass ${preproc.lpCutoff} Hz (order ${preproc.lpOrder})`)
-    }
-    if (((preproc.hpEnabled && preproc.hpCutoff) || (preproc.lpEnabled && preproc.lpCutoff) || (preproc.notchEnabled && preproc.notchFreq)) && !preproc.zeroPhase) {
+    if ((stepOn(preproc, 'hp') || stepOn(preproc, 'lp') || (preproc.notchEnabled && preproc.notchFreq)) && !preproc.zeroPhase) {
       bits.push('causal')
     }
     if (preproc.calculusEnabled && preproc.calculusOrder) {
@@ -305,8 +306,27 @@
 
   /** The pass band currently in force, for shading the rejected parts of a PSD. */
   let filterBand = $derived({
-    hp: preproc.hpEnabled && preproc.hpCutoff ? Number(preproc.hpCutoff) : null,
-    lp: preproc.lpEnabled && preproc.lpCutoff ? Number(preproc.lpCutoff) : null,
+    hp: stepOn(preproc, 'hp') ? Number(isTarget(preproc, 'hp') ? preproc.hpPass : preproc.hpCutoff) : null,
+    lp: stepOn(preproc, 'lp') ? Number(isTarget(preproc, 'lp') ? preproc.lpPass : preproc.lpCutoff) : null,
+  })
+
+  // Order and achieved attenuation of the steps designed from a target, for the
+  // toolbar chips and reports.
+  let preprocDesigns = $state({ hp: null, lp: null })
+  // A string, so designs are requested only when something in them changes.
+  let designRequests = $derived(JSON.stringify([effectiveFs, ['hp', 'lp'].map(step =>
+    stepOn(preproc, step) && isTarget(preproc, step) ? preprocSpec(preproc, step) : null)]))
+  $effect(() => {
+    const [rate, specs] = JSON.parse(designRequests)
+    preprocDesigns = { hp: null, lp: null }
+    if (!rate) return
+    const controller = new AbortController()
+    ;['hp', 'lp'].forEach((step, i) => {
+      if (!specs[i]) return
+      requestDesign(specs[i], rate, controller.signal)
+        .then(r => { preprocDesigns[step] = r.design ?? null }).catch(() => {})
+    })
+    return () => controller.abort()
   })
 
   /**
@@ -326,13 +346,14 @@
 
     const fd = new FormData()
     fd.append('fs', String(fsNow))
-    if (preproc.hpEnabled && preproc.hpCutoff) {
-      fd.append('hp_cutoff', String(preproc.hpCutoff))
-      fd.append('hp_order', String(preproc.hpOrder))
-    }
-    if (preproc.lpEnabled && preproc.lpCutoff) {
-      fd.append('lp_cutoff', String(preproc.lpCutoff))
-      fd.append('lp_order', String(preproc.lpOrder))
+    for (const step of ['hp', 'lp']) {
+      if (!stepOn(preproc, step)) continue
+      if (isTarget(preproc, step)) {
+        for (const [k, v] of Object.entries(stepParams(preproc, step))) fd.append(k, String(v))
+      } else {
+        fd.append(step + '_cutoff', String(preproc[step + 'Cutoff']))
+        fd.append(step + '_order', String(preproc[step + 'Order']))
+      }
     }
     if (preproc.notchEnabled && preproc.notchFreq) {
       fd.append('notch_freq', String(preproc.notchFreq))
@@ -362,10 +383,12 @@
     const round = (v) => Number(v.toPrecision(4))
     if (kind === 'highpass' || kind === 'bandpass') {
       configured.hpCutoff = round(Math.max(lo, 0))
+      configured.hpMode = 'cutoff'
       configured.hpEnabled = true
     }
     if (kind === 'lowpass' || kind === 'bandpass') {
       configured.lpCutoff = round(hi)
+      configured.lpMode = 'cutoff'
       configured.lpEnabled = true
     }
     commitChain()
@@ -486,13 +509,14 @@
     if (preproc.detrendEnabled && preproc.detrendOrder !== null) {
       p.set('detrend_order', preproc.detrendOrder)
     }
-    if (preproc.hpEnabled && preproc.hpCutoff) {
-      p.set('hp_cutoff', preproc.hpCutoff)
-      p.set('hp_order', preproc.hpOrder)
-    }
-    if (preproc.lpEnabled && preproc.lpCutoff) {
-      p.set('lp_cutoff', preproc.lpCutoff)
-      p.set('lp_order', preproc.lpOrder)
+    for (const step of ['hp', 'lp']) {
+      if (!stepOn(preproc, step)) continue
+      if (isTarget(preproc, step)) {
+        for (const [k, v] of Object.entries(stepParams(preproc, step))) p.set(k, v)
+      } else {
+        p.set(step + '_cutoff', preproc[step + 'Cutoff'])
+        p.set(step + '_order', preproc[step + 'Order'])
+      }
     }
     if (preproc.notchEnabled && preproc.notchFreq) {
       p.set('notch_freq', preproc.notchFreq)
@@ -1589,6 +1613,7 @@ settings were restored from the last time this file was open.">
         {loading}
         {plotError}
         {runAnalysis}
+        filterFs={preproc.resampleEnabled && preproc.targetFs ? preproc.targetFs : effectiveFs}
         {checkSegments}
         {runOverview}
         {runPairOverlay}

@@ -38,6 +38,7 @@
     loading, plotError, runAnalysis, runOverview, runPairOverlay, runExplorer,
     checkSegments = null,
     lastBandSweep = [],
+    filterFs = null,       // the rate of the signal the Filter tab works on
   } = $props()
 
   let scope   = $derived(scopeOf(activeTab))
@@ -100,7 +101,7 @@
     <EnvelopeControls signalCol={focusChannel} {autoRun} {loading} {runAnalysis}
                       bandSweep={lastBandSweep} />
   {:else if activeTab === 'filter'}
-    <FilterControls signalCol={focusChannel} {autoRun} {loading} {runAnalysis} />
+    <FilterControls signalCol={focusChannel} {autoRun} {loading} {runAnalysis} fs={filterFs} />
   {:else if activeTab === 'explorer'}
     <ExplorerControls signalCol={focusChannel} {autoRun} {loading} {runExplorer} />
   {:else if activeTab === 'stft'}

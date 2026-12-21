@@ -43,7 +43,7 @@ override any of it. Then it plots straight away.
 | **Inspect** | Time series, data table |
 | **Spectral** | FFT, Welch PSD, autoregressive PSD for records too short to average, peak detection with Q-factor, autocorrelation — with a check that says whether your segment length resolves the peaks *and* averages enough |
 | **Cross-signal** | Cross-correlation, CSD, coherence |
-| **Filtering** | High/low/band-pass, notch, detrend, zero-phase or causal — with the response drawn over the spectrum, and cutoffs pickable off the plot |
+| **Filtering** | High/low/band-pass, notch, detrend, zero-phase or causal, designed by cutoff and order or to an attenuation target — with the response drawn over the spectrum, and cutoffs pickable off the plot |
 | **Time-frequency** | A linked **Explorer** over STFT, CWT, Wigner-Ville, smoothed-pseudo WVD and Fourier synchrosqueezing — click the surface to slice a spectrum or an envelope out of it |
 | **Decomposition** | Hilbert instantaneous frequency, EMD, Hilbert-Huang |
 | **Multi-channel** | Correlation and coherence matrices, multiple and partial coherence, the error spectrum — what no linear model can explain about one channel, in its own units — and Frequency Domain Decomposition (FDD/EFDD) for natural frequencies, mode shapes and damping |
@@ -94,6 +94,32 @@ divided by the selected sample count. Welch uses segments of roughly half
 the selection, capped at 1024 samples, with 50% overlap. Very short selections
 have limited frequency resolution. Check the recording's timing and sample
 rate before interpreting peak frequencies.
+
+## Filtering to an attenuation target
+
+High-pass and low-pass under **Signal > Preprocessing**, and all four filter
+types on the **Filtering** tab, offer two ways to design a filter. **Cutoff and
+order** is the default and works as before. **Attenuation target** asks what the
+filter has to achieve:
+
+- the passband edge and the most it may lose there (default 1 dB);
+- the stopband edge and the least it must attenuate there (default 60 dB);
+- the family: Butterworth (default), Chebyshev I, Chebyshev II or elliptic.
+
+The order is chosen for you. The dB values describe the total effect on the
+data: with **Zero-phase** on, each of the two passes is designed for half. The
+readout states the order and what was achieved at both edges. Above 20 poles it
+warns, and above 50 it refuses and asks for a wider transition band.
+
+**Show response** plots the designed filter in dB re 0 dB, with the regions the
+requirement rules out shaded. **Display floor (dB)** only limits how far down
+that plot goes. It never changes the filter or your data. Double-click or
+**Reset view** returns to the full view.
+
+This is different from the cutoff in **Cutoff and order** mode, which is the
+-3 dB point of a single pass (-6 dB with zero-phase). Picking a range from a
+spectrum sets a cutoff, so it switches that step back to cutoff mode. The
+filter runs before resampling, at the recording's own sample rate.
 
 ## Getting started
 

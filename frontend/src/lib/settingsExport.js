@@ -1,9 +1,17 @@
 // Capture controls at click time, before waiting for the runtime versions.
 // Never serialize the entire session (paths, preview rows and internal IDs).
+function usesTarget(state) {
+  const p = state.preproc ?? {}
+  return ['hp', 'lp'].some(k => p[k + 'Enabled'] && p[k + 'Mode'] === 'target') ||
+    state.params?.filter?.mode === 'target'
+}
+
 export function settingsSnapshot(session, state, rate, steps) {
   const filename = (session.filename || 'recording').split(/[\\/]/).pop()
   return JSON.parse(JSON.stringify({
-    format: 'DSPkit settings v1',
+    // Older apps ignore fields they do not know and would apply the cutoff
+    // filter instead of the attenuation target, so such files are marked v2.
+    format: usesTarget(state) ? 'DSPkit settings v2' : 'DSPkit settings v1',
     capturedAt: new Date().toISOString(),
     scope: 'Current controls and remembered parameters. No samples or computed results.',
     recording: {
