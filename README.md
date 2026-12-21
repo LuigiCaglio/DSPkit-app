@@ -121,6 +121,20 @@ This is different from the cutoff in **Cutoff and order** mode, which is the
 spectrum sets a cutoff, so it switches that step back to cutoff mode. The
 filter runs before resampling, at the recording's own sample rate.
 
+## Changing the sample rate
+
+**Resample** under Preprocessing runs last. Going down, a zero-phase low-pass
+removes what the new rate cannot hold, then samples are taken on the new grid.
+
+Going up, choose how the gaps are filled. **Smooth (band-limited)**, the
+default, draws a windowed-sinc curve through your samples: they are kept
+exactly, and tones below about 0.45 of the original rate keep their amplitude.
+It can ring at sharp steps or spikes, is less accurate within 32 samples of
+either end, and assumes evenly spaced timestamps. **Linear** joins samples with
+straight lines, which lowers high-frequency amplitudes (about 2 dB at a
+quarter of the original rate) and adds false content above the original
+Nyquist. Neither adds real information above it.
+
 ## Getting started
 
 **You need Python 3.10 or newer. Nothing else** — no git, no Node, no

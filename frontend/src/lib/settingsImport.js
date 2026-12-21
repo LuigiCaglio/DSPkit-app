@@ -30,6 +30,7 @@ export function readSettings(text, session, timeCol, rate, categories) {
   for (const [k,v] of Object.entries(state.preproc)) {
     if (!Object.hasOwn(p,k)) continue
     const ok = k === 'winUnit' ? ['time','samples'].includes(v)
+      : k === 'resampleMethod' ? ['sinc','linear'].includes(v)
       : k.endsWith('Mode') ? ['cutoff','target'].includes(v)
       : k.endsWith('Family') ? FAMILIES.some(f => f[0] === v)
       : typeof p[k] === 'boolean' ? typeof v === 'boolean' : v == null || Number.isFinite(v)

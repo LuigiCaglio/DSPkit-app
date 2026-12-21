@@ -299,7 +299,8 @@
     if (preproc.resampleEnabled && preproc.targetFs && Math.abs(preproc.targetFs - effectiveFs) > 0.01) {
       const down = preproc.targetFs < (session?.fs ?? fsManual)
       bits.push(`resampled to ${preproc.targetFs} Hz` +
-        (down ? ` (anti-alias low-pass ${+(0.4 * preproc.targetFs).toFixed(2)} Hz)` : ''))
+        (down ? ` (anti-alias low-pass ${+(0.4 * preproc.targetFs).toFixed(2)} Hz)`
+          : preproc.resampleMethod === 'linear' ? ' (linear)' : ' (band-limited)'))
     }
     return bits
   })
@@ -532,7 +533,10 @@
       if (preproc.calculusLp) p.set('calculus_lp', preproc.calculusLp)
       if (preproc.calculusTaper) p.set('calculus_taper', preproc.calculusTaper)
     }
-    if (preproc.resampleEnabled && preproc.targetFs) p.set('target_fs', preproc.targetFs)
+    if (preproc.resampleEnabled && preproc.targetFs) {
+      p.set('target_fs', preproc.targetFs)
+      if (preproc.resampleMethod === 'linear') p.set('resample_method', 'linear')
+    }
     const qs = p.toString()
     return qs ? `${endpoint}?${qs}` : endpoint
   }

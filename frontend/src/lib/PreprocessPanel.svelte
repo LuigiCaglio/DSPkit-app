@@ -116,7 +116,7 @@
         <input type="checkbox" id="rs-en" bind:checked={preproc.resampleEnabled}
                onchange={() => toggled(preproc.targetFs)} />
         <label for="rs-en" style="margin:0;font-size:12px;color:var(--text-secondary)">Resample</label>
-        {@render help('rs', 'Resample', 'Change the sample rate after all other steps. When reducing the rate, a low-pass filter runs first to limit aliasing.')}
+        {@render help('rs', 'Resample', 'Change the sample rate after all other steps. When raising the rate, choose a smooth (band-limited) or linear fill. When reducing the rate, a low-pass filter runs first to limit aliasing.')}
       </div>
       {#if preproc.resampleEnabled}
         <div style="display:flex;align-items:center;gap:6px">
@@ -133,6 +133,17 @@
             Low-passed at {+(0.4 * preproc.targetFs).toFixed(2)} Hz first, so content above
             the new Nyquist ({+(preproc.targetFs / 2).toFixed(2)} Hz) is removed rather
             than folded into the band.
+          </div>
+        {:else if fs && preproc.targetFs > fs}
+          <select bind:value={preproc.resampleMethod} onchange={touched}
+                  aria-label="Upsampling method" style="width:100%;font-size:12px">
+            <option value="sinc">Smooth (band-limited)</option>
+            <option value="linear">Linear</option>
+          </select>
+          <div class="detect-note">
+            {preproc.resampleMethod === 'linear'
+              ? `Straight lines between samples. Lowers high-frequency amplitudes and adds false content above ${+(fs / 2).toFixed(2)} Hz.`
+              : `Smooth curve through your samples. It adds no information above ${+(fs / 2).toFixed(2)} Hz, and can ring at sharp steps or spikes.`}
           </div>
         {/if}
       {/if}

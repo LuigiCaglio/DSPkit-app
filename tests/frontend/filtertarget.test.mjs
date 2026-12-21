@@ -82,3 +82,11 @@ test('bad target settings are rejected on import', () => {
       JSON.stringify(bad))
   }
 })
+
+test('the upsampling method survives export and import', () => {
+  const doc = snapshot({ resampleEnabled: true, targetFs: 400, resampleMethod: 'linear' })
+  const { next } = readSettings(JSON.stringify(doc), session, 0, 100, categories)
+  assert.equal(next.preproc.resampleMethod, 'linear')
+  const bad = snapshot({ resampleEnabled: true, targetFs: 400, resampleMethod: 'cubic' })
+  assert.throws(() => readSettings(JSON.stringify(bad), session, 0, 100, categories))
+})

@@ -1203,6 +1203,9 @@ class PreprocParams:
         calculus_lp: Optional[float] = Query(None),
         calculus_taper: float = Query(0.0),   # fraction tapered at each end
         target_fs: Optional[float] = Query(None),
+        # How to fill in samples when the target rate is above the recording's:
+        # "sinc" (band-limited) or "linear". Ignored when going down.
+        resample_method: str = Query("sinc"),
         # High-pass and low-pass designed from an attenuation target instead of
         # a cutoff and order. In "target" mode the cutoff is ignored.
         hp_mode: str = Query("cutoff"),             # "cutoff" | "target"
@@ -1240,6 +1243,7 @@ class PreprocParams:
         self.calculus_lp = calculus_lp
         self.calculus_taper = calculus_taper
         self.target_fs = target_fs
+        self.resample_method = resample_method
 
 
 def filter_step_on(pp: "PreprocParams", step: str) -> bool:
@@ -1272,6 +1276,34 @@ def design_summary(d: dsp.FilterDesign) -> dict:
 def anti_alias_cutoff(target_fs: float) -> float:
     """Low-pass cutoff applied before resampling down to `target_fs`."""
     return 0.4 * float(target_fs)
+
+
+SINC_HALF_WIDTH = 32    # input samples used on each side of an output sample
+SINC_BETA = 8.0         # Kaiser window shape, about 80 dB image rejection
+
+
+def sinc_interpolate(x: np.ndarray, pos: np.ndarray) -> np.ndarray:
+    """Band-limited interpolation of `x` at fractional sample positions `pos`.
+
+    Kaiser-windowed sinc. Original samples come back unchanged, and content
+    below about 0.45 of the input rate keeps its amplitude. Weights are scaled
+    to sum to one, so a constant stays constant. The ends are extended by odd
+    reflection, which continues both the value and the slope.
+    """
+    n, half = len(x), SINC_HALF_WIDTH
+    pad = min(half, n - 1)
+    ext = np.concatenate((2 * x[0] - x[pad:0:-1], x,
+                          2 * x[-1] - x[-2:-pad - 2:-1]))
+    ext = np.pad(ext, half - pad, mode="edge")
+    offsets = np.arange(1 - half, half + 1)
+    out = np.empty(len(pos))
+    for a in range(0, len(pos), 65536):
+        u = pos[a:a + 65536]
+        base = np.floor(u).astype(np.int64)
+        d = (u - base)[:, None] - offsets
+        w = np.sinc(d) * np.i0(SINC_BETA * np.sqrt(np.maximum(0.0, 1 - (d / half) ** 2)))
+        out[a:a + 65536] = (w * ext[base[:, None] + offsets + half]).sum(1) / w.sum(1)
+    return out
 
 
 def apply_preprocessing(
@@ -1351,7 +1383,9 @@ def apply_preprocessing(
                                       hp_cutoff=pp.calculus_hp, lp_cutoff=pp.calculus_lp,
                                       taper_fraction=pp.calculus_taper)
 
-    # 7. Resample — use linear interpolation to avoid group-delay time shift.
+    # 7. Resample. Neither method shifts the signal in time. Going up, the
+    # default is band-limited (windowed-sinc) interpolation; linear is there
+    # on request and is what going down uses after the anti-alias filter.
     #
     # Going down, low-pass first: interpolation alone keeps everything above the
     # new Nyquist and folds it into the band. On KW51 a 300 Hz mains line 55 dB
@@ -1372,7 +1406,11 @@ def apply_preprocessing(
         if n_new < 2:
             raise ValueError("The chosen rate gives fewer than two samples.")
         t_new = times[0] + np.arange(n_new) / pp.target_fs
-        x     = np.interp(t_new, times, x)
+        if (pp.target_fs > fs and pp.resample_method != "linear"
+                and len(x) > 1 and np.isfinite(x).all()):
+            x = sinc_interpolate(x, np.interp(t_new, times, np.arange(len(x))))
+        else:
+            x = np.interp(t_new, times, x)
         times = t_new
         fs    = float(pp.target_fs)
 

@@ -64,6 +64,20 @@ def main(base):
             y = np.asarray(data["signals"][0]["signal_proc"])
             close("anti-alias rejection and amplitude", y[128:-128], np.cos(omega*times[128:-128]), 0.002)
 
+    # Upsampling: band-limited by default, linear on request. Column 1 is a tone,
+    # so its true value is known between the original samples as well.
+    coarse = np.asarray(wave("win_start=0&win_end=2048")["signals"][0]["signal_proc"])
+    fine = wave("target_fs=1024")
+    y = np.asarray(fine["signals"][0]["signal_proc"])
+    step = int(round(1024 / fs))
+    close("upsampling keeps the original samples", y[::step][:len(coarse)], coarse, 1e-9)
+    times = np.asarray(fine["times_proc"])
+    inner = slice(64 * step, -64 * step)
+    close("band-limited upsampling follows the tone", y[inner], np.cos(omega*times[inner]), 0.001)
+    lin = np.asarray(wave("target_fs=1024&resample_method=linear")["signals"][0]["signal_proc"])
+    close("linear upsampling is still straight lines", lin[step//2::step][:2000],
+          (coarse[:2000] + coarse[1:2001]) / 2, 1e-9)
+
     for order in (-2,-1,1,2):
         y = wave(f"calculus_order={order}")["signals"][0]["signal_proc"]
         # Independently evaluate the padded operator with a two-sided DFT.

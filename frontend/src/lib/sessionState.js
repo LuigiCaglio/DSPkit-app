@@ -66,6 +66,7 @@ export function defaultPreproc() {
     calculusTaper:   0,        // fraction of the record tapered at each end
     resampleEnabled: false,
     targetFs:        null,
+    resampleMethod:  'sinc',
   }
 }
 
