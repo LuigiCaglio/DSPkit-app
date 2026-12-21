@@ -22,6 +22,9 @@ export function visibleY(traces, axis, [left,right], log) {
   return [lo-pad, hi+pad]
 }
 
+// 'yaxis', 'yaxis2', ... as present on a layout.
+export const yAxisKeys = layout => Object.keys(layout).filter(k => /^yaxis\d*$/.test(k))
+
 export function plotGestures(node, relayout, manualY) {
   const controller = new AbortController()
   const listen = (name, fn) => node.addEventListener(name,fn,{capture:true, passive:false, signal:controller.signal})
@@ -31,9 +34,10 @@ export function plotGestures(node, relayout, manualY) {
     const rect = node.getBoundingClientRect()
     const x = layout.xaxis
     const py = event.clientY - rect.top
-    const y = [layout.yaxis,layout.yaxis2].find(a => a && py >= a._offset && py <= a._offset+a._length)
+    const key = yAxisKeys(layout).find(k => py >= layout[k]._offset && py <= layout[k]._offset+layout[k]._length)
+    const y = key && layout[key]
     if (!x || !y) return
-    return { x,y, key:y === layout.yaxis ? 'yaxis' : 'yaxis2',
+    return { x,y, key,
       fx:(event.clientX-rect.left-x._offset)/x._length, fy:1-(py-y._offset)/y._length }
   }
   listen('wheel', e => {

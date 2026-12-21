@@ -1,6 +1,6 @@
 <script>
   import { onDestroy } from 'svelte'
-  import { plotGestures, visibleY } from './plotNavigation.js'
+  import { plotGestures, yAxisKeys, visibleY } from './plotNavigation.js'
   import Plotly from './plotly.js'
   import Surface3D from './Surface3D.svelte'
 
@@ -61,11 +61,12 @@
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       if (!autoY || !lines || !el?._fullLayout) return
-      const {xaxis,yaxis,yaxis2} = el._fullLayout
+      const {xaxis} = el._fullLayout
       if (!xaxis || xaxis.type !== 'linear') return
       const update = {}
-      for (const [key,axis] of Object.entries({yaxis,yaxis2})) {
-        if (!axis || !['linear','log'].includes(axis.type)) continue
+      for (const key of yAxisKeys(el._fullLayout)) {
+        const axis = el._fullLayout[key]
+        if ( !['linear','log'].includes(axis.type)) continue
         const range = visibleY(el.data, key.replace('axis',''), [...xaxis.range].sort((a,b)=>a-b),axis.type === 'log')
         if (range) update[key+'.range'] = axis.range[0] > axis.range[1] ? range.reverse() : range
       }
@@ -79,7 +80,7 @@
   function toggleScale() {
     autoY = !autoY
     if (autoY) scaleY()
-    else Plotly.relayout(el, { 'yaxis.autorange':true, ...(el._fullLayout.yaxis2 ? {'yaxis2.autorange':true} : {}) })
+    else Plotly.relayout(el, Object.fromEntries(yAxisKeys(el._fullLayout).map(k => [k + '.autorange', true])))
   }
 
   let observer = null

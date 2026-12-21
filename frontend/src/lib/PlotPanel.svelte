@@ -45,7 +45,8 @@
       reportError = 'Report could not be saved. ' + e.message
     } finally { reporting = false }
   }
-  import { inspectionPlot, measureText, spectralPoint, harmonicGuides } from './measure.js'
+  import { inspectionPlot, separatePlot, measureText, spectralPoint, harmonicGuides } from './measure.js'
+  import { yAxisKeys } from './plotNavigation.js'
   import { onMount, untrack } from 'svelte'
   import PlotCanvas from './PlotCanvas.svelte'
   import ResizablePane from './ResizablePane.svelte'
@@ -60,7 +61,7 @@
 
   let {
     analyseRange, styles, annotations = $bindable([]),
-    activeTab, plotData, loading, plotError, snapshot, splitView = false, linkedSpectra, bypass,
+    activeTab, plotData, loading, plotError, snapshot, splitView = false, separate = false, linkedSpectra, bypass,
     preprocSummary = [], filterBand = null, filterResponse = null,
     setFilterFromRange = null, clearFilter = null,
     units = {},
@@ -726,6 +727,10 @@
   let canSplit = $derived(activeTab === 'timeseries' && !!shownSingle?.times_raw &&
     shownSingle.signals.some(s => s.signal_raw != null))
   let canMeasure = $derived(!!single && ['timeseries','fft','psd'].includes(activeTab))
+  // One panel per channel. It takes the place of the Compare split.
+  let panels = $derived(separate && activeTab === 'timeseries' && shownSingle?.signals?.length > 1
+    ? shownSingle.signals.map(s => s.name) : [])
+  let comparing = $derived(canSplit && splitView && !panels.length)
 
   $effect(() => {
     const scope = [dataKey,activeTab,normalizeSignals,plotData]
@@ -761,7 +766,8 @@
       response: filterResponse,
     })
     const view = pinZoom ? withZoom(spec, xRange) : spec
-    const result = canMeasure ? inspectionPlot(view, canSplit && splitView, measuring ? markers : []) : view
+    let result = canMeasure ? inspectionPlot(view, comparing, measuring ? markers : []) : view
+    if (panels.length) result = separatePlot(result, panels)
     if (result && spectral && measuring) {
       result.layout.hovermode = 'closest'
       const f = shownSingle.freqs
@@ -772,8 +778,8 @@
     if ((linkActive || (selecting && activeTab === 'timeseries')) && result) {
       // Horizontal drag zooms the clock only. Keep both amplitude scales intact.
       result.layout.dragmode = 'zoom'
-      result.layout.yaxis = { ...result.layout.yaxis, fixedrange:true }
-      if (result.layout.yaxis2) result.layout.yaxis2.fixedrange = true
+      for (const key of yAxisKeys(result.layout))
+        result.layout[key] = { ...result.layout[key], fixedrange:true }
     }
     return result
   })
@@ -1083,7 +1089,7 @@
     }}></div>
 {/snippet}
 <div class="plot-wrap" bind:clientWidth={panelWidth} class:narrow={panelWidth < 640}
-  style:--split={splitPercent + '%'} class:linked={linkActive} class:comparing={canSplit && splitView} bind:this={reportRoot}>
+  style:--split={splitPercent + '%'} class:linked={linkActive} class:comparing={comparing} bind:this={reportRoot}>
   {#if reportError}<div role="alert" class="ov-fail">{reportError}</div>{/if}
 
   {#if csvError}<div role="alert" class="ov-fail">{csvError}</div>{/if}
@@ -1149,7 +1155,7 @@
         title="Save displayed 2D plots and current settings as a printable HTML report">
         {reporting ? 'Saving...' : 'Report'}
       </button>
-      {#if activeTab === 'timeseries' && splitView && !canSplit && !loading && !plotError}
+      {#if activeTab === 'timeseries' && splitView && !panels.length && !canSplit && !loading && !plotError}
         <span role="status">To compare, apply a filter, detrend or resample. Trimming alone keeps values unchanged.</span>
       {/if}
       {#if canMeasure}
@@ -1563,7 +1569,8 @@
             </div>
           {/if}
           <PlotCanvas {uirev}
-            spec={mainSpec} linkedCursor={canSplit && splitView}
+            spec={mainSpec} linkedCursor={comparing}
+            height={panels.length ? `max(100%, ${panels.length * 130}px)` : undefined}
             onRelayout={VIEW_TABS.has(activeTab) || X_AXIS[activeTab] ? onRelayout : null}
             onSelected={bandPick ? onSelected : null}
             onClick={activeTab === 'fdd' ? onFddPlotClick : canMeasure && measuring ? markPoint : null}

@@ -25,6 +25,32 @@ export function inspectionPlot(spec, split, points) {
   return { ...spec, traces, layout }
 }
 
+// One stacked panel per channel on a shared time axis. Each panel has its own
+// amplitude scale, and holds that channel's processed and original traces.
+export function separatePlot(spec, names) {
+  if (!spec || names.length < 2) return spec
+  const n = names.length
+  const gap = Math.min(0.04, 0.24 / n)
+  const height = (1 - gap * (n - 1)) / n
+  const { yaxis, ...layout } = spec.layout
+  const annotations = [...(layout.annotations ?? [])]
+  names.forEach((name, i) => {
+    const top = 1 - i * (height + gap)
+    layout['yaxis' + (i ? i + 1 : '')] =
+      { ...yaxis, title: undefined, domain: [Math.max(0, top - height), top], anchor: 'x' }
+    annotations.push({ xref: 'paper', x: 0.005, xanchor: 'left', yref: 'paper', y: top,
+      yanchor: 'top', showarrow: false, text: name })
+  })
+  layout.xaxis = { ...layout.xaxis, anchor: n > 1 ? 'y' + n : 'y' }
+  layout.annotations = annotations
+  layout.hovermode = 'closest'
+  const traces = spec.traces.map(t => {
+    const i = names.findIndex(name => t.name === name || t.name === name + ' (raw)')
+    return i > 0 ? { ...t, yaxis: 'y' + (i + 1) } : t
+  })
+  return { ...spec, traces, layout }
+}
+
 export function measureText(points, tab) {
   const fmt = n => Number(n.toPrecision(6))
   const unit = tab === 'timeseries' ? 's' : 'Hz'

@@ -134,6 +134,7 @@
   // ── navigation state ───────────────────────────────────────────────────────
   let activeCategory = $state('inspect')
   let splitView = $state(false)
+  let separate = $state(false)
   let activeTab = $state('timeseries')
   let plotData  = $state(null)
   let plotError = $state(null)
@@ -1606,6 +1607,7 @@ settings were restored from the last time this file was open.">
       {#key settingsRevision}
       <AnalysisPanel
         bind:splitView
+        bind:separate
         lastBandSweep={plotData?.band_sweep ?? []}
         {activeTab}
         {dualSignal}
@@ -1663,7 +1665,7 @@ settings were restored from the last time this file was open.">
           </div>
         {:else}
           <PlotPanel {analyseRange} {styles} bind:annotations
-            {splitView} {linkedSpectra} {bypass}
+            {splitView} {separate} {linkedSpectra} {bypass}
             snapshot={() => settingsSnapshot(session, currentSettings(), effectiveFs, preprocSummary)}
             {activeTab} {plotData} {loading} {plotError}
             {preprocSummary} {filterBand} {filterResponse} {setFilterFromRange} {clearFilter}
