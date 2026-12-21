@@ -1306,6 +1306,36 @@ def sinc_interpolate(x: np.ndarray, pos: np.ndarray) -> np.ndarray:
     return out
 
 
+EVEN_TOLERANCE = 0.1    # of one sample interval
+
+
+def evenly_spaced(times: np.ndarray) -> bool:
+    """Whether every timestamp sits close to a uniform grid between the ends.
+
+    Band-limited interpolation assumes this. Comparing positions, not single
+    intervals, lets timestamps rounded in a text file pass, while a gap or
+    real jitter does not.
+    """
+    n = len(times)
+    if n < 3:
+        return True
+    step = (times[-1] - times[0]) / (n - 1)
+    grid = times[0] + step * np.arange(n)
+    return bool(np.all(np.abs(times - grid) <= EVEN_TOLERANCE * step))
+
+
+def trim_range(pp: "PreprocParams", fs: float, n: int) -> tuple[int, int]:
+    """The samples [i0, i1) the trim keeps."""
+    if pp.win_unit == "time":
+        i0 = int((pp.win_start or 0.0) * fs) if pp.win_start is not None else 0
+        i1 = int(pp.win_end * fs) if pp.win_end is not None else n
+    else:  # samples
+        i0 = int(pp.win_start) if pp.win_start is not None else 0
+        i1 = int(pp.win_end) if pp.win_end is not None else n
+    i0 = max(0, min(i0, n - 1))
+    return i0, max(i0 + 1, min(i1, n))
+
+
 def apply_preprocessing(
     x: np.ndarray,
     fs: float,
@@ -1333,14 +1363,7 @@ def apply_preprocessing(
     # 1. Trim to a time range. Named 'window' in the API for compatibility, but
     #    it is a crop -- it selects samples, it does not multiply by a taper.
     if pp.win_start is not None or pp.win_end is not None:
-        if pp.win_unit == "time":
-            i0 = int((pp.win_start or 0.0) * fs) if pp.win_start is not None else 0
-            i1 = int(pp.win_end * fs) if pp.win_end is not None else N
-        else:  # samples
-            i0 = int(pp.win_start) if pp.win_start is not None else 0
-            i1 = int(pp.win_end) if pp.win_end is not None else N
-        i0 = max(0, min(i0, N - 1))
-        i1 = max(i0 + 1, min(i1, N))
+        i0, i1 = trim_range(pp, fs, N)
         x = x[i0:i1]
         times = times[i0:i1]
 
@@ -1385,7 +1408,8 @@ def apply_preprocessing(
 
     # 7. Resample. Neither method shifts the signal in time. Going up, the
     # default is band-limited (windowed-sinc) interpolation; linear is there
-    # on request and is what going down uses after the anti-alias filter.
+    # on request, is what unevenly spaced timestamps get, and is what going
+    # down uses after the anti-alias filter.
     #
     # Going down, low-pass first: interpolation alone keeps everything above the
     # new Nyquist and folds it into the band. On KW51 a 300 Hz mains line 55 dB
@@ -1407,7 +1431,7 @@ def apply_preprocessing(
             raise ValueError("The chosen rate gives fewer than two samples.")
         t_new = times[0] + np.arange(n_new) / pp.target_fs
         if (pp.target_fs > fs and pp.resample_method != "linear"
-                and len(x) > 1 and np.isfinite(x).all()):
+                and len(x) > 1 and np.isfinite(x).all() and evenly_spaced(times)):
             x = sinc_interpolate(x, np.interp(t_new, times, np.arange(len(x))))
         else:
             x = np.interp(t_new, times, x)
@@ -1963,6 +1987,28 @@ def signal_info(
         raise HTTPException(status_code=422, detail=friendly_error(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=friendly_error(e, unexpected=True))
+
+
+@app.post("/api/signal/timing")
+def signal_timing(
+    file: Optional[UploadFile] = None,
+    session_id: Optional[str] = Form(None),
+    orientation: str = Form("columns"),
+    header_row: int = Form(-1),
+    time_col: int = Form(-1),
+    pp: PreprocParams = Depends(),
+):
+    """Whether the record to be resampled (after the trim) is evenly spaced."""
+    try:
+        if time_col < 0:        # a typed rate defines an even grid
+            return {"evenly_spaced": True}
+        times = extract_col(resolve_parsed(file, session_id, orientation, header_row), time_col)
+        if pp.win_start is not None or pp.win_end is not None:
+            i0, i1 = trim_range(pp, 1.0 / float(np.mean(np.diff(times))), len(times))
+            times = times[i0:i1]
+        return {"evenly_spaced": evenly_spaced(times)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 # ─── /api/signal/timeseries ──────────────────────────────────────────────────

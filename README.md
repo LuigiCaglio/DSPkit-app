@@ -130,10 +130,15 @@ Going up, choose how the gaps are filled. **Smooth (band-limited)**, the
 default, draws a windowed-sinc curve through your samples: they are kept
 exactly, and tones below about 0.45 of the original rate keep their amplitude.
 It can ring at sharp steps or spikes, is less accurate within 32 samples of
-either end, and assumes evenly spaced timestamps. **Linear** joins samples with
+either end, and needs evenly spaced timestamps. A record with a gap or jitter
+(a timestamp more than a tenth of a sample off the even grid, after the trim)
+is upsampled linearly instead, and the app says so. **Linear** joins samples with
 straight lines, which lowers high-frequency amplitudes (about 2 dB at a
 quarter of the original rate) and adds false content above the original
 Nyquist. Neither adds real information above it.
+
+A saved analysis from before this choice existed reopens with **Linear**, so it
+gives the same numbers as when it was saved.
 
 ## Getting started
 

@@ -301,7 +301,8 @@
       const down = preproc.targetFs < (session?.fs ?? fsManual)
       bits.push(`resampled to ${preproc.targetFs} Hz` +
         (down ? ` (anti-alias low-pass ${+(0.4 * preproc.targetFs).toFixed(2)} Hz)`
-          : preproc.resampleMethod === 'linear' ? ' (linear)' : ' (band-limited)'))
+          : preproc.resampleMethod === 'linear' ? ' (linear)'
+          : unevenTimes ? ' (linear: uneven timestamps)' : ' (band-limited)'))
     }
     return bits
   })
@@ -310,6 +311,36 @@
   let filterBand = $derived({
     hp: stepOn(preproc, 'hp') ? Number(isTarget(preproc, 'hp') ? preproc.hpPass : preproc.hpCutoff) : null,
     lp: stepOn(preproc, 'lp') ? Number(isTarget(preproc, 'lp') ? preproc.lpPass : preproc.lpCutoff) : null,
+  })
+
+  // Band-limited upsampling needs evenly spaced timestamps; the backend uses
+  // linear otherwise, and the sidebar and chips have to say so.
+  let unevenTimes = $state(false)
+  let timingRequest = $derived(JSON.stringify(
+    session && preproc.resampleEnabled && preproc.targetFs > effectiveFs && timeCol >= 0
+      ? [session.session_id, orientation, headerRow, timeCol,
+         preproc.windowEnabled ? [preproc.winStart, preproc.winEnd, preproc.winUnit] : null]
+      : null))
+  $effect(() => {
+    const request = JSON.parse(timingRequest)
+    unevenTimes = false
+    if (!request) return
+    const [session_id, orientation_, header_row, time_col, trim] = request
+    const fd = new FormData()
+    for (const [k, v] of Object.entries({ session_id, orientation: orientation_, header_row, time_col }))
+      fd.append(k, String(v))
+    const q = new URLSearchParams()
+    if (trim) {
+      const [start, end, unit] = trim
+      if (start !== null && start !== '') q.set('win_start', start)
+      if (end !== null && end !== '') q.set('win_end', end)
+      q.set('win_unit', unit)
+    }
+    const controller = new AbortController()
+    fetch('/api/signal/timing?' + q, { method: 'POST', body: fd, signal: controller.signal })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { unevenTimes = d?.evenly_spaced === false }).catch(() => {})
+    return () => controller.abort()
   })
 
   // Order and achieved attenuation of the steps designed from a target, for the
@@ -1455,7 +1486,7 @@ settings were restored from the last time this file was open.">
         />
 
         <!-- Layout overrides — only needed when detection guessed wrong -->
-        <PreprocessPanel preproc={configured} fs={effectiveFs} onchange={commitChain}
+        <PreprocessPanel preproc={configured} fs={effectiveFs} onchange={commitChain} {unevenTimes}
           canUndo={!!edits.past.length} canRedo={!!edits.future.length}
           {bypass} {toggleBypass} {moveChain} />
       </div>

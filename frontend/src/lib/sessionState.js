@@ -70,6 +70,15 @@ export function defaultPreproc() {
   }
 }
 
+/**
+ * A saved chain that resamples but names no upsampling method was saved when
+ * linear was the only one, so it keeps linear and gives the same numbers.
+ */
+export function savedMethod(saved) {
+  return saved?.resampleEnabled && saved.resampleMethod === undefined
+    ? { resampleMethod: 'linear' } : {}
+}
+
 /** Collect the current UI into the blob that gets stored. */
 export function buildState(ui) {
   return {
@@ -134,7 +143,7 @@ export function applyState(raw, { nColumns, timeCol = -1 } = {}) {
     focusChannel: focus,
     pairX: pick(raw.pairX, signalCols[0]),
     pairY: pick(raw.pairY, signalCols[1] ?? signalCols[0]),
-    preproc: { ...defaultPreproc(), ...(raw.preproc ?? {}) },
+    preproc: { ...defaultPreproc(), ...(raw.preproc ?? {}), ...savedMethod(raw.preproc) },
     params: (raw.params && typeof raw.params === 'object' && !Array.isArray(raw.params))
       ? raw.params
       : {},

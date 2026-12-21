@@ -5,7 +5,7 @@
 
   const keysFor = k => ({ family: k + 'Family', passEdge: k + 'Pass', stopEdge: k + 'Stop',
                           loss: k + 'Loss', atten: k + 'Atten' })
-  let { canUndo, canRedo, bypass, toggleBypass, moveChain, preproc, fs = null, onchange = null } = $props()
+  let { canUndo, canRedo, bypass, toggleBypass, moveChain, preproc, fs = null, onchange = null, unevenTimes = false } = $props()
   let open = $state(true)
 
   // filtfilt runs the filter forwards and backwards, so the order you asked for
@@ -141,8 +141,9 @@
             <option value="linear">Linear</option>
           </select>
           <div class="detect-note">
-            {preproc.resampleMethod === 'linear'
-              ? `Straight lines between samples. Lowers high-frequency amplitudes and adds false content above ${+(fs / 2).toFixed(2)} Hz.`
+            {preproc.resampleMethod === 'linear' || unevenTimes
+              ? `${preproc.resampleMethod !== 'linear'
+                  ? 'These timestamps are unevenly spaced, so straight lines are used: the smooth method needs even spacing. ' : ''}Straight lines between samples. Lowers high-frequency amplitudes and adds false content above ${+(fs / 2).toFixed(2)} Hz.`
               : `Smooth curve through your samples. It adds no information above ${+(fs / 2).toFixed(2)} Hz, and can ring at sharp steps or spikes.`}
           </div>
         {/if}

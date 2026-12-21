@@ -1,4 +1,4 @@
-import { applyState, defaultPreproc } from './sessionState.js'
+import { applyState, defaultPreproc, savedMethod } from './sessionState.js'
 import { ALL_CHANNELS } from './analyses.js'
 import { FAMILIES } from './filterTarget.js'
 
@@ -26,7 +26,7 @@ export function readSettings(text, session, timeCol, rate, categories) {
   const units = {}
   for (const i of state.signalCols) if (state.units?.[i]) units[map(i)] = state.units[i]
   const resolve = i => state.signalCols.includes(i) ? map(i) : undefined
-  const p = defaultPreproc()
+  const p = { ...defaultPreproc(), ...savedMethod(state.preproc) }
   for (const [k,v] of Object.entries(state.preproc)) {
     if (!Object.hasOwn(p,k)) continue
     const ok = k === 'winUnit' ? ['time','samples'].includes(v)

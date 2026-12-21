@@ -78,6 +78,34 @@ def main(base):
     close("linear upsampling is still straight lines", lin[step//2::step][:2000],
           (coarse[:2000] + coarse[1:2001]) / 2, 1e-9)
 
+    # Uneven timestamps: a gap, or jitter, gets linear; rounding does not.
+    index = np.arange(512)
+    value = np.cos(2*np.pi*index/20)
+    for label, stamps, even in (
+            ("even", index/100, True),
+            ("rounded", np.round(index/1024, 4), True),
+            ("gapped", index/100 + (index >= 256)*0.5, False),
+            ("jittered", index/100 + (index % 2)*0.002, False)):
+        rows = "time,x\n" + "".join(f"{a!r},{b!r}\n" for a, b in zip(stamps.tolist(), value.tolist()))
+        st, meta = post(base, "/api/session/create", {}, {"file": ("uneven.csv", rows.encode())})
+        r.check(st == 200, f"{label} record loads")
+        rec = dict(session_id=meta["session_id"], orientation=meta["orientation"],
+                   header_row=meta["header_row"], time_col=0)
+        rate = 4096
+        got = {}
+        for method in ("sinc", "linear"):
+            st, out = post(base, f"/api/signal/timeseries?target_fs={rate}&resample_method={method}",
+                           {**rec, "signal_cols": "[1]", "max_points": 0})
+            r.check(st == 200, f"{label} {method} upsampling runs")
+            got[method] = np.asarray(out["signals"][0]["signal_proc"])
+        r.check(np.array_equal(got["sinc"], got["linear"]) == (not even),
+                f"{label} timestamps: " + ("band-limited" if even else "falls back to linear"))
+        st, out = post(base, "/api/signal/timing", rec)
+        r.check(st == 200 and out == {"evenly_spaced": even}, f"{label} timing is reported", str(out))
+        # A gap outside the trim does not count.
+        st, out = post(base, "/api/signal/timing?win_start=0&win_end=200&win_unit=samples", rec)
+        r.check(st == 200 and out["evenly_spaced"] == (label != "jittered"), f"{label} timing after trim")
+
     for order in (-2,-1,1,2):
         y = wave(f"calculus_order={order}")["signals"][0]["signal_proc"]
         # Independently evaluate the padded operator with a two-sided DFT.
